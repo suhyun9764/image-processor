@@ -16,3 +16,8 @@ spring:
 
 server:
   port: 8080
+
+mockworker:
+  base-url: https://dev.realteeth.ai
+  candidate-name: ???
+  email: suhyun9764@naver.com
