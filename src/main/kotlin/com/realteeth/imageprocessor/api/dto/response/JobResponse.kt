@@ -10,5 +10,6 @@ data class JobResponse(
     val status: JobStatus,
     val createdAt: LocalDateTime,
     val updatedAt: LocalDateTime,
-    val completedAt: LocalDateTime?
+    val completedAt: LocalDateTime?,
+    val executions : List<JobExecutionResponse>
 )

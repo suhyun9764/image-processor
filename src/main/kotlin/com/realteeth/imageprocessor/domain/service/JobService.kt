@@ -1,6 +1,7 @@
 package com.realteeth.imageprocessor.domain.service
 
 import com.realteeth.imageprocessor.api.dto.request.CreateJobRequest
+import com.realteeth.imageprocessor.api.dto.response.JobExecutionResponse
 import com.realteeth.imageprocessor.api.dto.response.JobResponse
 import com.realteeth.imageprocessor.domain.entity.Job
 import com.realteeth.imageprocessor.domain.entity.JobExecution
@@ -12,8 +13,8 @@ import com.realteeth.imageprocessor.domain.event.JobEventPublisher
 import com.realteeth.imageprocessor.domain.repository.JobExecutionRepository
 import com.realteeth.imageprocessor.domain.repository.JobRepository
 import com.realteeth.imageprocessor.domain.repository.UserRepository
-import jakarta.transaction.Transactional
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.security.MessageDigest
 import java.time.LocalDateTime
 
@@ -33,7 +34,7 @@ class JobService(
         val imageUrlHash = sha256(imageUrl)
 
         jobRepository.findByImageUrlHash(imageUrlHash)?.let {
-            return it.toResponse()
+            return it.toResponse(emptyList())
         }
 
         val job = jobRepository.save(
@@ -44,8 +45,12 @@ class JobService(
             )
         )
 
-        eventPublisher.publishJobCreated(JobCreatedEvent(job.id, job.imageUrl))
-        return job.toResponse();
+        val jobId = job.id!!
+
+        eventPublisher.publishJobCreated(
+            JobCreatedEvent(jobId, job.imageUrl)
+        )
+        return job.toResponse(emptyList());
     }
 
     @Transactional
@@ -101,13 +106,22 @@ class JobService(
         return bytes.joinToString("") { "%02x".format(it) }
     }
 
-    private fun Job.toResponse() = JobResponse(
-        jobId = id,
+    private fun Job.toResponse(executions : List<JobExecution>) = JobResponse(
+        jobId = id!!,
         username = user.userName,
         imageUrl = imageUrl,
         status = status,
         createdAt = createdAt,
         updatedAt = updatedAt,
-        completedAt = completedAt
+        completedAt = completedAt,
+        executions = executions.map { it.toExecutionResponse() }
+    )
+
+    private fun JobExecution.toExecutionResponse() = JobExecutionResponse(
+        mockJobId = mockJobId,
+        result = result,
+        errorMessage = errorMessage,
+        executedAt = executedAt,
+        updatedAt = updatedAt
     )
 }
