@@ -14,7 +14,8 @@ class User (
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(columnDefinition = "VARCHAR(36)")
-    val id : String = "",
+    val id: String? = null,
+
 
     @Column(name = "username", nullable = false, unique = true)
     val userName : String = ""
