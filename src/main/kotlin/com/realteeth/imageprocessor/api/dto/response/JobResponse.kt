@@ -4,12 +4,12 @@ import com.realteeth.imageprocessor.domain.enums.JobStatus
 import java.time.LocalDateTime
 
 data class JobResponse(
-    val jobId: String,
-    val username: String,
+    val imageId: String,
     val imageUrl: String,
     val status: JobStatus,
+    val result: String?,
+    val errorMessage: String?,
     val createdAt: LocalDateTime,
     val updatedAt: LocalDateTime,
-    val completedAt: LocalDateTime?,
-    val executions : List<JobExecutionResponse>
+    val completedAt: LocalDateTime?
 )

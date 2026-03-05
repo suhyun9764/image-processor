@@ -19,4 +19,11 @@ class JobController(
         val response = jobService.createJob(request)
         return ResponseEntity.ok(response)
     }
+
+//    @GetMapping("/{jobId}")
+//    fun getJob(@PathVariable jobId: String): ResponseEntity<JobResponse> {
+//        val response = jobService.getJob(jobId)
+//        return ResponseEntity.ok(response)
+//    }
+
 }

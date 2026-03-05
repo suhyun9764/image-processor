@@ -5,26 +5,24 @@ import jakarta.persistence.*
 import java.time.LocalDateTime
 
 @Entity
-@Table(name = "job")
-class Job(
+@Table(name = "image")
+class Image(
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    @Column(columnDefinition = "VARCHAR(36)")
-    val id: String? = null,
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
-    val user: User,
+    @Column(name = "image_url_hash", length = 64)
+    val id: String,
 
     @Column(name = "image_url", nullable = false, columnDefinition = "TEXT")
     val imageUrl: String,
 
-    @Column(name = "image_url_hash", nullable = false, length = 64, unique = true)
-    val imageUrlHash: String,
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     var status: JobStatus = JobStatus.PENDING,
+
+    @Column(columnDefinition = "TEXT")
+    var result: String? = null,
+
+    @Column(name = "error_message", length = 500)
+    var errorMessage: String? = null,
 
     @Column(name = "created_at", nullable = false)
     val createdAt: LocalDateTime = LocalDateTime.now(),
@@ -33,7 +31,10 @@ class Job(
     var updatedAt: LocalDateTime = LocalDateTime.now(),
 
     @Column(name = "completed_at")
-    var completedAt: LocalDateTime? = null
+    var completedAt: LocalDateTime? = null,
+
+    @Column(name = "mock_job_id")
+    var mockJobId: String? = null
 ) {
     fun transitionTo(next: JobStatus) {
         if (!status.canTransitionTo(next)) {
