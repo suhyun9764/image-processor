@@ -1,4 +1,4 @@
-package com.realteeth.imageprocessor.domain.api.dto.response
+package com.realteeth.imageprocessor.api.dto.response
 
 import com.realteeth.imageprocessor.domain.enums.JobStatus
 import java.time.LocalDateTime

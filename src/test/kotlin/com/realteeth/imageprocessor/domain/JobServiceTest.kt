@@ -1,6 +1,6 @@
 package com.realteeth.imageprocessor.domain
 
-import com.realteeth.imageprocessor.domain.api.dto.request.CreateJobRequest
+import com.realteeth.imageprocessor.api.dto.request.CreateJobRequest
 import com.realteeth.imageprocessor.domain.entity.Job
 import com.realteeth.imageprocessor.domain.entity.User
 import com.realteeth.imageprocessor.domain.enums.JobStatus

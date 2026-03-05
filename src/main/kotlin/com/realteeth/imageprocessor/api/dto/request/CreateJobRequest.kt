@@ -1,4 +1,4 @@
-package com.realteeth.imageprocessor.domain.api.dto.request
+package com.realteeth.imageprocessor.api.dto.request
 
 data class CreateJobRequest(
     val userName: String,
