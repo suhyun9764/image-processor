@@ -2,6 +2,7 @@ package com.realteeth.imageprocessor.domain.service
 
 import com.realteeth.imageprocessor.api.dto.request.CreateJobRequest
 import com.realteeth.imageprocessor.domain.entity.Image
+import com.realteeth.imageprocessor.domain.entity.Request
 import com.realteeth.imageprocessor.domain.entity.User
 import com.realteeth.imageprocessor.domain.enums.JobStatus
 import com.realteeth.imageprocessor.domain.event.JobCreatedEvent
@@ -14,6 +15,8 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.assertThrows
+import org.springframework.data.domain.PageImpl
+import org.springframework.data.domain.PageRequest
 import java.util.*
 import kotlin.test.Test
 
@@ -160,5 +163,57 @@ class JobServiceTest {
         // then
         assertEquals(JobStatus.FAILED, processingImage.status)
         assertEquals("오류 발생", processingImage.errorMessage)
+    }
+
+    @Test
+    fun `imageId로 Image 조회 성공`() {
+        // given
+        every { imageRepository.findById("abc123") } returns Optional.of(testImage)
+
+        // when
+        val result = jobService.getJob("abc123")
+
+        // then
+        assertEquals("abc123", result.imageId)
+        assertEquals(JobStatus.PENDING, result.status)
+    }
+
+    @Test
+    fun `존재하지 않는 imageId 조회 시 예외 발생`() {
+        // given
+        every { imageRepository.findById("non-exist") } returns Optional.empty()
+
+        // then
+        assertThrows<NoSuchElementException> {
+            jobService.getJob("non-exist")
+        }
+    }
+
+    @Test
+    fun `유저별 Image 목록 조회 성공`() {
+        // given
+        val request = Request(user = testUser, image = testImage)
+        val page = PageImpl(listOf(request))
+
+        every { userRepository.findByUserName("testUser") } returns testUser
+        every { requestRepository.findByUser(testUser, any()) } returns page
+
+        // when
+        val result = jobService.getJobs("testUser", PageRequest.of(0, 10))
+
+        // then
+        assertEquals(1, result.size)
+        assertEquals("abc123", result[0].imageId)
+    }
+
+    @Test
+    fun `존재하지 않는 유저 목록 조회 시 예외 발생`() {
+        // given
+        every { userRepository.findByUserName("unknown") } returns null
+
+        // then
+        assertThrows<NoSuchElementException> {
+            jobService.getJobs("unknown", PageRequest.of(0, 10))
+        }
     }
 }

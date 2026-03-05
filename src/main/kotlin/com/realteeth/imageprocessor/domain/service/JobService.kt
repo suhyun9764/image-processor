@@ -41,7 +41,8 @@ class JobService(
             )
         }
 
-        requestRepository.save(Request(user = user, image = image))
+        requestRepository.findByUserAndImage(user,image)
+            ?: requestRepository.save(Request(user = user, image = image))
 
         if (image.status == JobStatus.PENDING) {
             eventPublisher.publishJobCreated(
@@ -52,10 +53,21 @@ class JobService(
         return image.toResponse();
     }
 
-    @Transactional
-    fun getJob(jobId: String) {
-        TODO("Not yet implemented")
+    @Transactional(readOnly = true)
+    fun getJob(imageId: String): JobResponse {
+        val image = findImage(imageId)
+        return image.toResponse()
     }
+
+    @Transactional(readOnly = true)
+    fun getJobs(username: String, pageable: Pageable): List<JobResponse> {
+        val user = userRepository.findByUserName(username)
+            ?: throw NoSuchElementException("User를 찾을 수 없습니다: $username")
+        return requestRepository.findByUser(user, pageable)
+            .content
+            .map { it.image.toResponse() }
+    }
+
 
     @Transactional
     fun startExecution(imageId: String, mockJobId: String) {

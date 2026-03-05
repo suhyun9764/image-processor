@@ -16,7 +16,7 @@ class Request(
     val user: User,
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "image_url_hash", nullable = false)
+    @JoinColumn(name = "image_id", nullable = false)
     val image: Image,
 
     @Column(name = "created_at", nullable = false)
