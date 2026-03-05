@@ -21,3 +21,9 @@ mockworker:
   base-url: https://dev.realteeth.ai
   candidate-name: ???
   email: suhyun9764@naver.com
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /api-docs
