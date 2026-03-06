@@ -1,6 +1,7 @@
 package com.realteeth.imageprocessor.infra.mockworker
 
 import com.realteeth.imageprocessor.domain.event.JobCreatedEvent
+import com.realteeth.imageprocessor.domain.event.JobPollingResumedEvent
 import com.realteeth.imageprocessor.domain.service.JobService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,13 @@ class MockWorkerPoller(
     fun onJobCreated(event: JobCreatedEvent) {
         scope.launch {
             process(event.jobId, event.imageUrl)
+        }
+    }
+
+    @EventListener
+    fun onJobPollingResumed(event: JobPollingResumedEvent) {
+        scope.launch {
+            poll(event.imageId, event.mockJobId)
         }
     }
 

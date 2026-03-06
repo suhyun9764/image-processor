@@ -18,4 +18,8 @@ class ApplicationJobEventPublisher(
     override fun publishJobProcessStartedEvent(event: JobProcessStartedEvent) {
         eventPublisher.publishEvent(event)
     }
+
+    override fun publishJobPollingResumed(event: JobPollingResumedEvent) {
+        eventPublisher.publishEvent(event)
+    }
 }
