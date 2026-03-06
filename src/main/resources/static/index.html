@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Image Processor</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            font-size: 14px;
+            background: #f5f5f5;
+            color: #333;
+            min-height: 100vh;
+        }
+
+        header {
+            background: #fff;
+            border-bottom: 1px solid #e0e0e0;
+            padding: 0 24px;
+            height: 52px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .logo { font-weight: 600; font-size: 15px; }
+
+        .user-info { display: flex; align-items: center; gap: 10px; font-size: 13px; color: #666; }
+        .sse-dot { width: 7px; height: 7px; border-radius: 50%; background: #ccc; }
+        .sse-dot.on { background: #4caf50; }
+
+        .main {
+            max-width: 760px;
+            margin: 32px auto;
+            padding: 0 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .card {
+            background: #fff;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 20px;
+        }
+
+        .card-title {
+            font-weight: 600;
+            font-size: 12px;
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 14px;
+        }
+
+        .row { display: flex; gap: 8px; }
+
+        input[type="text"] {
+            flex: 1;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            padding: 8px 12px;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.15s;
+        }
+        input[type="text"]:focus { border-color: #333; }
+
+        button {
+            border: 1px solid #333;
+            background: #333;
+            color: #fff;
+            border-radius: 6px;
+            padding: 8px 16px;
+            font-size: 13px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: all 0.15s;
+        }
+        button:hover { background: #000; }
+        button.outline { background: transparent; color: #333; }
+        button.outline:hover { background: #f5f5f5; }
+
+        /* TABS */
+        .tab-row { display: flex; gap: 4px; margin-bottom: 16px; }
+        .tab {
+            padding: 6px 14px;
+            border-radius: 6px;
+            font-size: 13px;
+            cursor: pointer;
+            border: 1px solid transparent;
+            color: #888;
+            background: transparent;
+        }
+        .tab.active { background: #333; color: #fff; border-color: #333; }
+        .tab:hover:not(.active) { background: #f0f0f0; color: #333; }
+
+        /* JOB LIST */
+        .job-list { display: flex; flex-direction: column; gap: 10px; }
+
+        /* JOB CARD - 목록용 (간결) */
+        .job-item {
+            border: 1px solid #eee;
+            border-radius: 8px;
+            overflow: hidden;
+            cursor: pointer;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+        .job-item:hover { border-color: #ccc; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+
+        .job-summary {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 14px;
+        }
+
+        .job-thumb {
+            width: 48px;
+            height: 48px;
+            border-radius: 6px;
+            object-fit: cover;
+            background: #f0f0f0;
+            flex-shrink: 0;
+            border: 1px solid #eee;
+        }
+
+        .job-thumb-placeholder {
+            width: 48px;
+            height: 48px;
+            border-radius: 6px;
+            background: #f0f0f0;
+            border: 1px solid #eee;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+        }
+
+        .job-brief { flex: 1; overflow: hidden; }
+
+        .job-id-text {
+            font-size: 12px;
+            font-family: monospace;
+            color: #555;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-bottom: 4px;
+        }
+
+        .job-time {
+            font-size: 11px;
+            color: #aaa;
+        }
+
+        .job-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+
+        .status-dot { width: 7px; height: 7px; border-radius: 50%; }
+        .PENDING .status-dot    { background: #bbb; }
+        .PROCESSING .status-dot { background: #2196f3; animation: blink 1.2s infinite; }
+        .COMPLETED .status-dot  { background: #4caf50; }
+        .FAILED .status-dot     { background: #f44336; }
+        @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+        .status-badge {
+            font-size: 11px;
+            font-weight: 500;
+            padding: 2px 8px;
+            border-radius: 4px;
+        }
+        .PENDING .status-badge    { background: #f5f5f5; color: #888; }
+        .PROCESSING .status-badge { background: #e3f2fd; color: #1976d2; }
+        .COMPLETED .status-badge  { background: #e8f5e9; color: #388e3c; }
+        .FAILED .status-badge     { background: #ffebee; color: #c62828; }
+
+        /* JOB DETAIL - 펼쳐지는 상세 */
+        .job-detail {
+            display: none;
+            border-top: 1px solid #f0f0f0;
+            background: #fafafa;
+            padding: 14px;
+        }
+        .job-detail.open { display: block; }
+
+        .detail-image {
+            width: 100%;
+            max-height: 220px;
+            object-fit: contain;
+            border-radius: 6px;
+            background: #f0f0f0;
+            margin-bottom: 12px;
+            display: block;
+        }
+
+        .detail-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 6px 0;
+            border-bottom: 1px solid #eee;
+            font-size: 13px;
+            gap: 12px;
+        }
+        .detail-row:last-child { border-bottom: none; }
+        .detail-label { color: #888; flex-shrink: 0; font-size: 12px; }
+        .detail-value { font-family: monospace; font-size: 12px; word-break: break-all; text-align: right; color: #333; }
+
+        .detail-id-row { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+
+        .copy-btn {
+            border: 1px solid #e0e0e0;
+            background: #f0f0f0;
+            color: #666;
+            border-radius: 4px;
+            padding: 2px 8px;
+            font-size: 11px;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: all 0.15s;
+        }
+        .copy-btn:hover { background: #e0e0e0; color: #333; }
+        .copy-btn.copied { background: #e8f5e9; color: #388e3c; border-color: #c8e6c9; }
+
+        .empty { text-align: center; color: #bbb; padding: 32px; font-size: 13px; }
+
+        /* SEARCH */
+        .search-result {
+            display: none;
+            border: 1px solid #eee;
+            border-radius: 8px;
+            overflow: hidden;
+            margin-top: 12px;
+        }
+        .search-result.visible { display: block; }
+
+        .search-image-wrap {
+            background: #f0f0f0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            max-height: 220px;
+            overflow: hidden;
+        }
+
+        .search-image-wrap img {
+            width: 100%;
+            max-height: 220px;
+            object-fit: contain;
+            display: block;
+        }
+
+        .search-body { padding: 14px; }
+
+        .result-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 6px 0;
+            border-bottom: 1px solid #f5f5f5;
+            font-size: 13px;
+            gap: 12px;
+        }
+        .result-row:last-child { border-bottom: none; }
+        .result-label { color: #888; flex-shrink: 0; font-size: 12px; }
+        .result-value { font-family: monospace; font-size: 12px; word-break: break-all; text-align: right; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="logo">Image Processor</div>
+    <div class="user-info">
+        <div class="sse-dot" id="sseDot"></div>
+        <span id="headerUser">—</span>
+    </div>
+</header>
+
+<div class="main">
+
+    <!-- LOGIN -->
+    <div class="card" id="loginCard">
+        <div class="card-title">사용자</div>
+        <div class="row">
+            <input type="text" id="usernameInput" placeholder="username" />
+            <button onclick="connect()">접속</button>
+        </div>
+    </div>
+
+    <!-- REQUEST -->
+    <div class="card" id="requestCard" style="display:none">
+        <div class="card-title">이미지 처리 요청</div>
+        <div class="row">
+            <input type="text" id="imageUrlInput" placeholder="https://example.com/image.jpg" />
+            <button onclick="submitJob()">요청</button>
+            <button class="outline" onclick="disconnect()">로그아웃</button>
+        </div>
+    </div>
+
+    <!-- TABS -->
+    <div class="card" id="jobCard" style="display:none">
+        <div class="tab-row">
+            <button class="tab active" onclick="switchTab('myJobs', this)">내 작업</button>
+            <button class="tab" onclick="switchTab('search', this)">작업 검색</button>
+        </div>
+
+        <!-- MY JOBS -->
+        <div id="myJobsTab">
+            <div class="job-list" id="jobList">
+                <div class="empty">요청한 작업이 없습니다</div>
+            </div>
+        </div>
+
+        <!-- SEARCH -->
+        <div id="searchTab" style="display:none">
+            <div class="row">
+                <input type="text" id="searchInput" placeholder="작업 ID 입력..." />
+                <button onclick="searchJob()">검색</button>
+            </div>
+            <div class="search-result" id="searchResult">
+                <div class="search-image-wrap" id="searchImageWrap" style="display:none">
+                    <img id="searchImagePreview" src="" alt="" onerror="document.getElementById('searchImageWrap').style.display='none'" />
+                </div>
+                <div class="search-body">
+                    <div class="result-row">
+                        <span class="result-label">ID</span>
+                        <div style="display:flex;align-items:center;gap:6px;justify-content:flex-end">
+                            <span class="result-value" id="rId">—</span>
+                            <button class="copy-btn" onclick="copyText(document.getElementById('rId').textContent, this)">복사</button>
+                        </div>
+                    </div>
+                    <div class="result-row">
+                        <span class="result-label">URL</span>
+                        <span class="result-value" id="rUrl">—</span>
+                    </div>
+                    <div class="result-row">
+                        <span class="result-label">상태</span>
+                        <span class="result-value" id="rStatus">—</span>
+                    </div>
+                    <div class="result-row" id="rResultRow" style="display:none">
+                        <span class="result-label">결과</span>
+                        <span class="result-value" id="rResult">—</span>
+                    </div>
+                    <div class="result-row" id="rErrorRow" style="display:none">
+                        <span class="result-label">오류</span>
+                        <span class="result-value" id="rError" style="color:#c62828">—</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    const API = 'http://localhost:8080';
+    let username = '';
+    let sse = null;
+    let searchSse = null;
+    let jobs = {};
+    let openJobId = null;
+
+    function connect() {
+        const val = document.getElementById('usernameInput').value.trim();
+        if (!val) return;
+        username = val;
+        document.getElementById('headerUser').textContent = username;
+        document.getElementById('loginCard').style.display = 'none';
+        document.getElementById('requestCard').style.display = 'block';
+        document.getElementById('jobCard').style.display = 'block';
+        loadJobs();
+        connectSSE();
+    }
+
+    function disconnect() {
+        if (username) {
+            fetch(`${API}/api/sse/subscribe/${username}`, { method: 'DELETE' });
+        }
+        if (sse) {
+            sse.close();
+            sse = null;  // null로 안되면 재연결 시도
+        }
+        if (sse) { sse.close(); sse = null; }
+
+        if (searchSse) { searchSse.close(); searchSse = null; }
+        username = ''; jobs = {}; openJobId = null;
+        document.getElementById('headerUser').textContent = '—';
+        document.getElementById('sseDot').className = 'sse-dot';
+        document.getElementById('loginCard').style.display = 'block';
+        document.getElementById('requestCard').style.display = 'none';
+        document.getElementById('jobCard').style.display = 'none';
+        document.getElementById('usernameInput').value = '';
+
+        username = ''; jobs = {}; openJobId = null;
+        renderJobs();
+    }
+
+    function connectSSE() {
+        if (sse) sse.close();
+        sse = new EventSource(`${API}/api/sse/subscribe/${username}`);
+        sse.onopen = () => document.getElementById('sseDot').className = 'sse-dot on';
+        sse.onerror = () => document.getElementById('sseDot').className = 'sse-dot';
+        sse.addEventListener('job-completed', e => {
+            const data = JSON.parse(e.data);
+            if (jobs[data.imageId]) {
+                jobs[data.imageId].status = data.status;
+                jobs[data.imageId].result = data.result;
+                renderJobs();
+            }
+        });
+        sse.addEventListener('processing', e => {
+            const data = JSON.parse(e.data);
+            jobs[data.imageId] = data;
+            renderJobs();
+        });
+    }
+
+    async function loadJobs() {
+        try {
+            const res = await fetch(`${API}/api/jobs?username=${username}`);
+            const data = await res.json();
+            jobs = {};
+            data.forEach(j => jobs[j.imageId] = j);
+            renderJobs();
+        } catch (e) {}
+    }
+
+    async function submitJob() {
+        const url = document.getElementById('imageUrlInput').value.trim();
+        if (!url) return;
+        try {
+            const res = await fetch(`${API}/api/jobs`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userName: username, imageUrl: url })
+            });
+            const data = await res.json();
+            jobs[data.imageId] = data;
+            renderJobs();
+            document.getElementById('imageUrlInput').value = '';
+        } catch (e) {}
+    }
+
+    function toggleDetail(imageId) {
+        openJobId = openJobId === imageId ? null : imageId;
+        renderJobs();
+    }
+
+    function renderJobs() {
+        const list = document.getElementById('jobList');
+        const items = Object.values(jobs).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+        if (items.length === 0) {
+            list.innerHTML = '<div class="empty">요청한 작업이 없습니다</div>';
+            return;
+        }
+
+        list.innerHTML = items.map(j => {
+            const isOpen = openJobId === j.imageId;
+            const shortId = j.imageId ? j.imageId.substring(0, 20) + '...' : '—';
+            const time = formatTime(j.createdAt);
+
+            return `
+        <div class="job-item ${j.status}" onclick="toggleDetail('${j.imageId}')">
+          <div class="job-summary">
+            ${isImageUrl(j.imageUrl)
+                ? `<img class="job-thumb" src="${j.imageUrl}" alt="" onerror="this.outerHTML='<div class=\\'job-thumb-placeholder\\'>🖼</div>'" />`
+                : `<div class="job-thumb-placeholder">🖼</div>`
+            }
+            <div class="job-brief">
+              <div class="job-id-text" title="${j.imageId}">${shortId}</div>
+              <div class="job-time">${time}</div>
+            </div>
+            <div class="job-right">
+              <div class="status-dot"></div>
+              <div class="status-badge">${j.status}</div>
+            </div>
+          </div>
+          <div class="job-detail ${isOpen ? 'open' : ''}" onclick="event.stopPropagation()">
+            ${isImageUrl(j.imageUrl)
+                ? `<img class="detail-image" src="${j.imageUrl}" alt="" onerror="this.style.display='none'" />`
+                : ''
+            }
+            <div class="detail-row">
+              <span class="detail-label">ID</span>
+              <div style="display:flex;align-items:center;gap:6px;justify-content:flex-end">
+                <span class="detail-value">${j.imageId}</span>
+                <button class="copy-btn" onclick="copyText('${j.imageId}', this)">복사</button>
+              </div>
+            </div>
+            <div class="detail-row">
+              <span class="detail-label">URL</span>
+              <span class="detail-value">${j.imageUrl}</span>
+            </div>
+            <div class="detail-row">
+              <span class="detail-label">요청 시각</span>
+              <span class="detail-value">${formatFull(j.createdAt)}</span>
+            </div>
+            ${j.result ? `
+            <div class="detail-row">
+              <span class="detail-label">결과</span>
+              <span class="detail-value" style="color:#388e3c">${j.result}</span>
+            </div>` : ''}
+            ${j.errorMessage ? `
+            <div class="detail-row">
+              <span class="detail-label">오류</span>
+              <span class="detail-value" style="color:#c62828">${j.errorMessage}</span>
+            </div>` : ''}
+          </div>
+        </div>
+      `;
+        }).join('');
+    }
+
+    function isImageUrl(url) {
+        if (!url) return false;
+        return /\.(jpg|jpeg|png|gif|webp|svg|bmp)(\?.*)?$/i.test(url) ||
+            url.includes('tbn:') || url.includes('images?') || url.includes('img');
+    }
+
+    function formatTime(dateStr) {
+        if (!dateStr) return '';
+        const d = new Date(dateStr);
+        return d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function formatFull(dateStr) {
+        if (!dateStr) return '';
+        const d = new Date(dateStr);
+        return d.toLocaleString('ko-KR');
+    }
+
+    async function searchJob() {
+        const imageId = document.getElementById('searchInput').value.trim();
+        if (!imageId) return;
+        if (searchSse) { searchSse.close(); searchSse = null; }
+
+        try {
+            const res = await fetch(`${API}/api/jobs/${imageId}`);
+            if (!res.ok) { alert('작업을 찾을 수 없습니다'); return; }
+            const data = await res.json();
+            renderSearchResult(data);
+
+            if (data.status === 'PENDING' || data.status === 'PROCESSING') {
+                searchSse = new EventSource(`${API}/api/sse/subscribe/image/${imageId}`);
+                searchSse.addEventListener('job-completed', e => {
+                    const ev = JSON.parse(e.data);
+                    renderSearchResult({ ...data, status: ev.status, result: ev.result });
+                    searchSse.close();
+                });
+            }
+        } catch (e) {
+            alert('검색 실패');
+        }
+    }
+
+    function renderSearchResult(data) {
+        document.getElementById('searchResult').classList.add('visible');
+
+        const wrap = document.getElementById('searchImageWrap');
+        const preview = document.getElementById('searchImagePreview');
+        if (data.imageUrl && isImageUrl(data.imageUrl)) {
+            preview.src = data.imageUrl;
+            wrap.style.display = 'flex';
+        } else {
+            wrap.style.display = 'none';
+        }
+
+        document.getElementById('rId').textContent = data.imageId;
+        document.getElementById('rUrl').textContent = data.imageUrl;
+        document.getElementById('rStatus').textContent = data.status;
+        document.getElementById('rResultRow').style.display = data.result ? 'flex' : 'none';
+        document.getElementById('rResult').textContent = data.result || '';
+        document.getElementById('rErrorRow').style.display = data.errorMessage ? 'flex' : 'none';
+        document.getElementById('rError').textContent = data.errorMessage || '';
+    }
+
+    function copyText(text, btn) {
+        navigator.clipboard.writeText(text).then(() => {
+            btn.textContent = '복사됨';
+            btn.classList.add('copied');
+            setTimeout(() => { btn.textContent = '복사'; btn.classList.remove('copied'); }, 1500);
+        });
+    }
+
+    function switchTab(tab, el) {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        el.classList.add('active');
+        document.getElementById('myJobsTab').style.display = tab === 'myJobs' ? 'block' : 'none';
+        document.getElementById('searchTab').style.display = tab === 'search' ? 'block' : 'none';
+    }
+</script>
+</body>
+</html>
