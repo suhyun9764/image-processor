@@ -9,6 +9,7 @@ import com.realteeth.imageprocessor.domain.enums.JobStatus
 import com.realteeth.imageprocessor.domain.event.JobCompletedEvent
 import com.realteeth.imageprocessor.domain.event.JobCreatedEvent
 import com.realteeth.imageprocessor.domain.event.JobEventPublisher
+import com.realteeth.imageprocessor.domain.event.JobProcessStartedEvent
 import com.realteeth.imageprocessor.domain.repository.ImageRepository
 import com.realteeth.imageprocessor.domain.repository.RequestRepository
 import com.realteeth.imageprocessor.domain.repository.UserRepository
@@ -44,10 +45,21 @@ class JobService(
         requestRepository.findByUserAndImage(user,image)
             ?: requestRepository.save(Request(user = user, image = image))
 
-        if (image.status == JobStatus.PENDING) {
-            eventPublisher.publishJobCreated(
-                JobCreatedEvent(imageId, image.imageUrl)
-            )
+        when (image.status) {
+            JobStatus.PENDING -> {
+                eventPublisher.publishJobCreated(
+                    JobCreatedEvent(imageId, image.imageUrl)
+                )
+            }
+            JobStatus.PROCESSING -> {
+                eventPublisher.publishJobProcessStartedEvent(
+                    JobProcessStartedEvent(
+                        jobId = imageId,
+                        usernames = listOf(userName)
+                    )
+                )
+            }
+            else -> {}
         }
 
         return image.toResponse();
@@ -68,6 +80,15 @@ class JobService(
             .map { it.image.toResponse() }
     }
 
+    @Transactional(readOnly = true)
+    fun getProcessingJobs(username: String): List<JobResponse> {
+        val user = userRepository.findByUserName(username)
+            ?: return emptyList()
+        return requestRepository.findByUser(user)
+            .filter { it.image.status == JobStatus.PROCESSING }
+            .map { it.image.toResponse() }
+    }
+
 
     @Transactional
     fun startExecution(imageId: String, mockJobId: String) {
@@ -75,6 +96,15 @@ class JobService(
         image.transitionTo(JobStatus.PROCESSING)
         image.mockJobId = mockJobId
         imageRepository.save(image)
+
+        val usernames = requestRepository.findByImage(image).map { it.user.userName }
+
+        eventPublisher.publishJobProcessStartedEvent(
+            JobProcessStartedEvent(
+                jobId = imageId,
+                usernames = usernames
+            )
+        )
     }
 
     @Transactional
@@ -84,11 +114,17 @@ class JobService(
         image.result = result
         imageRepository.save(image)
 
+        val usernames = requestRepository.findByImage(image).map { it.user.userName }
+
         eventPublisher.publishJobCompleted(
-            JobCompletedEvent(imageId, JobStatus.COMPLETED, result)
+            JobCompletedEvent(
+                jobId = imageId,
+                usernames = usernames,
+                status = JobStatus.COMPLETED,
+                result = result
+            )
         )
     }
-
     @Transactional
     fun failJob(imageId: String, errorMessage: String) {
         val image = findImage(imageId)
@@ -96,8 +132,15 @@ class JobService(
         image.errorMessage = errorMessage
         imageRepository.save(image)
 
+        val usernames = requestRepository.findByImage(image).map { it.user.userName }
+
         eventPublisher.publishJobCompleted(
-            JobCompletedEvent(imageId, JobStatus.FAILED, null)
+            JobCompletedEvent(
+                jobId = imageId,
+                usernames = usernames,
+                status = JobStatus.FAILED,
+                result = null
+            )
         )
     }
 

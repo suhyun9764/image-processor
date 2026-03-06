@@ -9,5 +9,8 @@ import org.springframework.data.jpa.repository.JpaRepository
 
 interface RequestRepository : JpaRepository<Request, String> {
     fun findByUser(user: User, pageable: Pageable): Page<Request>
+    fun findByUser(user: User): List<Request>
     fun findByUserAndImage(user: User, image: Image): Request?
+    fun findByImage(image: Image): List<Request>
+
 }
