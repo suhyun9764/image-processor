@@ -36,7 +36,10 @@ class Image(
     var completedAt: LocalDateTime? = null,
 
     @Column(name = "mock_job_id")
-    var mockJobId: String? = null
+    var mockJobId: String? = null,
+
+    @Version
+    var version: Long = 0
 ) {
     fun transitionTo(next: JobStatus) {
         if (!status.canTransitionTo(next)) {

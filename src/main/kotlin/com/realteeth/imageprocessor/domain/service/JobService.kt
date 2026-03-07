@@ -14,6 +14,7 @@ import com.realteeth.imageprocessor.domain.event.JobProcessStartedEvent
 import com.realteeth.imageprocessor.domain.repository.ImageRepository
 import com.realteeth.imageprocessor.domain.repository.RequestRepository
 import com.realteeth.imageprocessor.domain.repository.UserRepository
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -30,7 +31,12 @@ class JobService(
     fun createJob(createJobRequest: CreateJobRequest): JobResponse {
         val user = findUser(createJobRequest.userName)
         val imageId = sha256(createJobRequest.imageUrl)
-        val image = findOrCreateImage(imageId, createJobRequest.imageUrl)
+
+        val image = try {
+            findOrCreateImage(imageId, createJobRequest.imageUrl)
+        } catch (e: DataIntegrityViolationException) {
+            findImage(imageId)
+        }
 
         saveRequestIfNotExists(user, image)
         publishCreateJobEvent(image, imageId, createJobRequest.userName)
@@ -143,8 +149,11 @@ class JobService(
         }
 
     private fun saveRequestIfNotExists(user: User, image: Image) {
-        requestRepository.findByUserAndImage(user, image)
-            ?: requestRepository.save(Request(user = user, image = image))
+        try {
+            requestRepository.findByUserAndImage(user, image)
+                ?: requestRepository.save(Request(user = user, image = image))
+        } catch (e: DataIntegrityViolationException) {
+        }
     }
 
     private fun publishCreateJobEvent(image: Image, imageId: String, userName: String) {
