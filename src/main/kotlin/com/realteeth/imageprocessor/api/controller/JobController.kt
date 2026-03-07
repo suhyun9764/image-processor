@@ -46,7 +46,7 @@ class JobController(
         return ResponseEntity.ok(response)
     }
 
-    @Operation(summary = "작업 재시도", description = "FAILED 또는 TIMEOUT 상태인 작업을 재시도합니다")
+    @Operation(summary = "작업 재시도", description = "작업을 재시도합니다")
     @PostMapping("/{imageId}/retry")
     fun retryJob(
         @Parameter(description = "작업 ID (image hash)") @PathVariable imageId: String
