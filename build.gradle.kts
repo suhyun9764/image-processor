@@ -39,6 +39,8 @@ dependencies {
 	testImplementation("io.mockk:mockk:1.13.10")
 	testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test")
 	implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.5.0")
+
+	testImplementation("com.h2database:h2")
 }
 
 kotlin {
