@@ -42,7 +42,7 @@ class MockWorkerPoller(
             poll(jobId, processResponse.jobId)
         }.onFailure { e ->
             when (e) {
-                is OptimisticLockingFailureException -> { /* 이미 다른 스레드가 처리 중 */
+                is OptimisticLockingFailureException -> {
                 }
 
                 else -> jobService.failJob(jobId, e.message ?: "알 수 없는 오류")
@@ -56,7 +56,7 @@ class MockWorkerPoller(
             poll(imageId, mockJobId)
         }.onFailure { e ->
             when (e) {
-                is OptimisticLockingFailureException -> { /* 이미 다른 스레드가 처리 중 */
+                is OptimisticLockingFailureException -> {
                 }
 
                 else -> jobService.failJob(imageId, e.message ?: "알 수 없는 오류")
