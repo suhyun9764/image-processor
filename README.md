@@ -237,36 +237,8 @@ Kotlin Coroutine(`Dispatchers.IO`)을 사용하여 폴링을 별도 스레드에
 ---
 
 ## ERD
+<img width="1600" height="1072" alt="ip-db" src="https://github.com/user-attachments/assets/e5bdaee1-7c01-403f-8708-43913591eecb" />
 
-```
-┌─────────────┐       ┌──────────────────────────────────────┐
-│    users    │       │                 image                │
-│─────────────│       │──────────────────────────────────────│
-│ id (PK)     │       │ image_url_hash (PK) VARCHAR(64)      │
-│ user_name   │       │ image_url       TEXT                 │
-└──────┬──────┘       │ status          ENUM                 │
-       │              │ mock_job_id     VARCHAR              │
-       │              │ result          TEXT                 │
-       │              │ error_message   VARCHAR(500)         │
-       │              │ created_at      DATETIME             │
-       │              │ updated_at      DATETIME             │
-       │              │ completed_at    DATETIME             │
-       │              └──────────────┬───────────────────────┘
-       │                             │
-       │    ┌────────────────────────┘
-       │    │
-       ▼    ▼
-┌──────────────────────────────┐
-│           requests           │
-│──────────────────────────────│
-│ id (PK)       VARCHAR(36)    │
-│ user_id (FK)  → users.id     │
-│ image_id (FK) → image.image_url_hash │
-│ created_at    DATETIME       │
-│                              │
-│ UNIQUE(user_id, image_id)    │
-└──────────────────────────────┘
-```
 
 **설계 의도**
 
