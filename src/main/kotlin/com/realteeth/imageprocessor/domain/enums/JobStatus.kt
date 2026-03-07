@@ -10,7 +10,7 @@ enum class JobStatus {
 
     fun canTransitionTo(next : JobStatus) : Boolean{
         return when (this){
-            PENDING -> next == PROCESSING
+            PENDING -> next == PROCESSING || next == SERVER_ERROR
             PROCESSING -> next == COMPLETED || next == FAILED || next == TIMEOUT || next == SERVER_ERROR
             COMPLETED -> false
             FAILED -> next == PENDING
