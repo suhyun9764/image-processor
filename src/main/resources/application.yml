@@ -19,10 +19,10 @@ server:
 
 mockworker:
   base-url: https://dev.realteeth.ai
-  candidate-name: ???
+  candidate-name: 신수현
   email: suhyun9764@naver.com
   poll:
-    max-attempts: 24
+    max-attempts: 12
     poll-delay-ms: 5000
     db-max-retries: 3
     db-retry-delay-ms: 1000
