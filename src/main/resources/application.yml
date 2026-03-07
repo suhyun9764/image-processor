@@ -21,6 +21,14 @@ mockworker:
   base-url: https://dev.realteeth.ai
   candidate-name: ???
   email: suhyun9764@naver.com
+  poll:
+    max-attempts: 12
+    poll-delay-ms: 5000
+    db-max-retries: 3
+    db-retry-delay-ms: 1000
+
+sse:
+  timeout-ms: 3600000
 
 springdoc:
   swagger-ui:

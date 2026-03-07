@@ -1,17 +1,17 @@
 package com.realteeth.imageprocessor.api.sse
 
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 @Component
-class InMemorySseSessionStore : SseSessionStore {
+class InMemorySseSessionStore(@Value("\${sse.timeout-ms}") private val timeoutMs: Long) : SseSessionStore {
 
     private val emitters = ConcurrentHashMap<String, CopyOnWriteArrayList<SseEmitter>>()
-
     override fun register(username: String): SseEmitter {
-        val emitter = SseEmitter(60 * 60 * 1000L)
+        val emitter = SseEmitter(timeoutMs)
 
         emitter.onCompletion { emitters[username]?.remove(emitter) }
         emitter.onTimeout { emitters[username]?.remove(emitter) }

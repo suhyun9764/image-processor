@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.event.EventListener
 import org.springframework.dao.DataAccessException
 import org.springframework.dao.OptimisticLockingFailureException
@@ -16,14 +17,13 @@ import org.springframework.stereotype.Component
 class MockWorkerPoller(
     private val mockWorkerClient: MockWorkerClient,
     private val jobService: JobService,
+    @Value("\${mockworker.poll.max-attempts}") private val maxAttempts: Int,
+    @Value("\${mockworker.poll.poll-delay-ms}") private val pollDelayMs: Long,
+    @Value("\${mockworker.poll.db-max-retries}") private val dbMaxRetries: Int,
+    @Value("\${mockworker.poll.db-retry-delay-ms}") private val dbRetryDelayMs: Long,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO)
 ) {
-    companion object {
-        private const val MAX_ATTEMPTS = 12
-        private const val POLL_DELAY_MS = 5000L
-        private const val DB_MAX_RETRIES = 3
-        private const val DB_RETRY_DELAY_MS = 1000L
-    }
+
 
     @EventListener
     fun onJobCreated(event: JobCreatedEvent) {
@@ -61,10 +61,10 @@ class MockWorkerPoller(
     }
 
     private suspend fun poll(jobId: String, mockJobId: String) {
-        repeat(MAX_ATTEMPTS) { attempt ->
-            delay(POLL_DELAY_MS)
+        repeat(maxAttempts) { attempt ->
+            delay(pollDelayMs)
 
-            if (attempt == MAX_ATTEMPTS - 1) {
+            if (attempt == maxAttempts - 1) {
                 jobService.timeoutJob(jobId)
                 return
             }
@@ -96,7 +96,7 @@ class MockWorkerPoller(
     }
 
     private suspend fun retryDbOperation(
-        maxRetries: Int = DB_MAX_RETRIES,
+        maxRetries: Int = dbMaxRetries,
         block: suspend () -> Unit
     ) {
         repeat(maxRetries) { attempt ->
@@ -105,7 +105,7 @@ class MockWorkerPoller(
                 .onFailure { e ->
                     if (e is DataAccessException) {
                         if (attempt == maxRetries - 1) throw e
-                        delay(DB_RETRY_DELAY_MS * (attempt + 1))
+                        delay(dbRetryDelayMs * (attempt + 1))
                     } else {
                         throw e
                     }
