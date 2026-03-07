@@ -45,4 +45,10 @@ class JobController(
         val response = jobService.getJobs(username, pageable)
         return ResponseEntity.ok(response)
     }
+
+    @PostMapping("/{imageId}/retry")
+    fun retryJob(@PathVariable imageId: String): ResponseEntity<JobResponse> {
+        val response = jobService.retryJob(imageId)
+        return ResponseEntity.ok(response)
+    }
 }

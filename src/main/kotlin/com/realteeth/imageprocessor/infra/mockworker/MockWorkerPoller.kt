@@ -26,7 +26,7 @@ class MockWorkerPoller(
     @EventListener
     fun onJobPollingResumed(event: JobPollingResumedEvent) {
         scope.launch {
-            poll(event.imageId, event.mockJobId)
+            reProcess(event.imageId, event.mockJobId)
         }
     }
 
@@ -43,12 +43,31 @@ class MockWorkerPoller(
         }
     }
 
+    private suspend fun reProcess(imageId: String, mockJobId: String) {
+        try {
+            jobService.reExecution(imageId)
+
+            poll(imageId, mockJobId)
+
+        } catch (e: Exception) {
+            jobService.failJob(imageId, e.message ?: "알 수 없는 오류")
+        }
+    }
+
     private suspend fun poll(jobId: String, mockJobId: String) {
-        // Todo : TTL 설정
+        val maxAttempts = 12
+        var attempts = 0
         while (true) {
             delay(5000)
+            attempts++
+
+            if (attempts >= maxAttempts) {
+                jobService.timeoutJob(jobId)
+                break
+            }
 
             try {
+                println("${mockJobId} 폴링중")
                 val statusResponse = mockWorkerClient.getStatus(mockJobId)
 
                 when (statusResponse.status) {

@@ -26,7 +26,6 @@
         }
 
         .logo { font-weight: 600; font-size: 15px; }
-
         .user-info { display: flex; align-items: center; gap: 10px; font-size: 13px; color: #666; }
         .sse-dot { width: 7px; height: 7px; border-radius: 50%; background: #ccc; }
         .sse-dot.on { background: #4caf50; }
@@ -84,7 +83,6 @@
         button.outline { background: transparent; color: #333; }
         button.outline:hover { background: #f5f5f5; }
 
-        /* TABS */
         .tab-row { display: flex; gap: 4px; margin-bottom: 16px; }
         .tab {
             padding: 6px 14px;
@@ -101,7 +99,6 @@
         /* JOB LIST */
         .job-list { display: flex; flex-direction: column; gap: 10px; }
 
-        /* JOB CARD - 목록용 (간결) */
         .job-item {
             border: 1px solid #eee;
             border-radius: 8px;
@@ -153,10 +150,7 @@
             margin-bottom: 4px;
         }
 
-        .job-time {
-            font-size: 11px;
-            color: #aaa;
-        }
+        .job-time { font-size: 11px; color: #aaa; }
 
         .job-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 
@@ -165,6 +159,7 @@
         .PROCESSING .status-dot { background: #2196f3; animation: blink 1.2s infinite; }
         .COMPLETED .status-dot  { background: #4caf50; }
         .FAILED .status-dot     { background: #f44336; }
+        .TIMEOUT .status-dot    { background: #ff9800; animation: blink 1.2s infinite; }
         @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
 
         .status-badge {
@@ -177,8 +172,9 @@
         .PROCESSING .status-badge { background: #e3f2fd; color: #1976d2; }
         .COMPLETED .status-badge  { background: #e8f5e9; color: #388e3c; }
         .FAILED .status-badge     { background: #ffebee; color: #c62828; }
+        .TIMEOUT .status-badge    { background: #fff3e0; color: #e65100; }
 
-        /* JOB DETAIL - 펼쳐지는 상세 */
+        /* JOB DETAIL */
         .job-detail {
             display: none;
             border-top: 1px solid #f0f0f0;
@@ -210,8 +206,6 @@
         .detail-label { color: #888; flex-shrink: 0; font-size: 12px; }
         .detail-value { font-family: monospace; font-size: 12px; word-break: break-all; text-align: right; color: #333; }
 
-        .detail-id-row { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
-
         .copy-btn {
             border: 1px solid #e0e0e0;
             background: #f0f0f0;
@@ -225,6 +219,33 @@
         }
         .copy-btn:hover { background: #e0e0e0; color: #333; }
         .copy-btn.copied { background: #e8f5e9; color: #388e3c; border-color: #c8e6c9; }
+
+        /* TIMEOUT 안내 */
+        .timeout-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 10px 12px;
+            background: #fff3e0;
+            border-radius: 6px;
+            margin-bottom: 10px;
+            font-size: 12px;
+            color: #e65100;
+        }
+
+        .retry-btn {
+            border: 1px solid #e65100;
+            background: #e65100;
+            color: #fff;
+            border-radius: 4px;
+            padding: 4px 12px;
+            font-size: 12px;
+            cursor: pointer;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .retry-btn:hover { background: #bf360c; border-color: #bf360c; }
 
         .empty { text-align: center; color: #bbb; padding: 32px; font-size: 13px; }
 
@@ -246,13 +267,7 @@
             max-height: 220px;
             overflow: hidden;
         }
-
-        .search-image-wrap img {
-            width: 100%;
-            max-height: 220px;
-            object-fit: contain;
-            display: block;
-        }
+        .search-image-wrap img { width: 100%; max-height: 220px; object-fit: contain; display: block; }
 
         .search-body { padding: 14px; }
 
@@ -282,7 +297,6 @@
 
 <div class="main">
 
-    <!-- LOGIN -->
     <div class="card" id="loginCard">
         <div class="card-title">사용자</div>
         <div class="row">
@@ -291,7 +305,6 @@
         </div>
     </div>
 
-    <!-- REQUEST -->
     <div class="card" id="requestCard" style="display:none">
         <div class="card-title">이미지 처리 요청</div>
         <div class="row">
@@ -301,21 +314,18 @@
         </div>
     </div>
 
-    <!-- TABS -->
     <div class="card" id="jobCard" style="display:none">
         <div class="tab-row">
             <button class="tab active" onclick="switchTab('myJobs', this)">내 작업</button>
             <button class="tab" onclick="switchTab('search', this)">작업 검색</button>
         </div>
 
-        <!-- MY JOBS -->
         <div id="myJobsTab">
             <div class="job-list" id="jobList">
                 <div class="empty">요청한 작업이 없습니다</div>
             </div>
         </div>
 
-        <!-- SEARCH -->
         <div id="searchTab" style="display:none">
             <div class="row">
                 <input type="text" id="searchInput" placeholder="작업 ID 입력..." />
@@ -349,6 +359,9 @@
                         <span class="result-label">오류</span>
                         <span class="result-value" id="rError" style="color:#c62828">—</span>
                     </div>
+                    <div id="rRetryRow" style="display:none; margin-top:10px">
+                        <button class="retry-btn" onclick="retrySearchJob()">재시도</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -363,6 +376,7 @@
     let searchSse = null;
     let jobs = {};
     let openJobId = null;
+    let currentSearchImageId = null;
 
     function connect() {
         const val = document.getElementById('usernameInput').value.trim();
@@ -380,12 +394,7 @@
         if (username) {
             fetch(`${API}/api/sse/subscribe/${username}`, { method: 'DELETE' });
         }
-        if (sse) {
-            sse.close();
-            sse = null;  // null로 안되면 재연결 시도
-        }
         if (sse) { sse.close(); sse = null; }
-
         if (searchSse) { searchSse.close(); searchSse = null; }
         username = ''; jobs = {}; openJobId = null;
         document.getElementById('headerUser').textContent = '—';
@@ -394,16 +403,21 @@
         document.getElementById('requestCard').style.display = 'none';
         document.getElementById('jobCard').style.display = 'none';
         document.getElementById('usernameInput').value = '';
-
-        username = ''; jobs = {}; openJobId = null;
         renderJobs();
     }
 
     function connectSSE() {
         if (sse) sse.close();
         sse = new EventSource(`${API}/api/sse/subscribe/${username}`);
-        sse.onopen = () => document.getElementById('sseDot').className = 'sse-dot on';
-        sse.onerror = () => document.getElementById('sseDot').className = 'sse-dot';
+
+        sse.onopen = () => {
+            document.getElementById('sseDot').className = 'sse-dot on';
+            loadJobs();
+        };
+        sse.onerror = () => {
+            document.getElementById('sseDot').className = 'sse-dot';
+        };
+
         sse.addEventListener('job-completed', e => {
             const data = JSON.parse(e.data);
             if (jobs[data.imageId]) {
@@ -412,10 +426,13 @@
                 renderJobs();
             }
         });
-        sse.addEventListener('processing', e => {
+
+        sse.addEventListener('job-process-started', e => {
             const data = JSON.parse(e.data);
-            jobs[data.imageId] = data;
-            renderJobs();
+            if (jobs[data.imageId]) {
+                jobs[data.imageId].status = data.status;
+                renderJobs();
+            }
         });
     }
 
@@ -462,7 +479,8 @@
         list.innerHTML = items.map(j => {
             const isOpen = openJobId === j.imageId;
             const shortId = j.imageId ? j.imageId.substring(0, 20) + '...' : '—';
-            const time = formatTime(j.createdAt);
+            const isTimeout = j.status === 'TIMEOUT';
+            const isFailed = j.status === 'FAILED';
 
             return `
         <div class="job-item ${j.status}" onclick="toggleDetail('${j.imageId}')">
@@ -473,7 +491,7 @@
             }
             <div class="job-brief">
               <div class="job-id-text" title="${j.imageId}">${shortId}</div>
-              <div class="job-time">${time}</div>
+              <div class="job-time">${formatTime(j.createdAt)}</div>
             </div>
             <div class="job-right">
               <div class="status-dot"></div>
@@ -485,6 +503,18 @@
                 ? `<img class="detail-image" src="${j.imageUrl}" alt="" onerror="this.style.display='none'" />`
                 : ''
             }
+            ${isTimeout ? `
+              <div class="timeout-banner">
+                ⏱ 처리 시간이 너무 오래 걸립니다
+                <button class="retry-btn" onclick="retryJob('${j.imageId}')">재시도</button>
+              </div>
+            ` : ''}
+            ${isFailed ? `
+              <div class="timeout-banner" style="background:#ffebee;color:#c62828">
+                ✗ 처리 실패
+                <button class="retry-btn" style="background:#c62828;border-color:#c62828" onclick="retryJob('${j.imageId}')">재시도</button>
+              </div>
+            ` : ''}
             <div class="detail-row">
               <span class="detail-label">ID</span>
               <div style="display:flex;align-items:center;gap:6px;justify-content:flex-end">
@@ -516,6 +546,15 @@
         }).join('');
     }
 
+    async function retryJob(imageId) {
+        try {
+            const res = await fetch(`${API}/api/jobs/${imageId}/retry`, { method: 'POST' });
+            const data = await res.json();
+            jobs[data.imageId] = data;
+            renderJobs();
+        } catch (e) {}
+    }
+
     function isImageUrl(url) {
         if (!url) return false;
         return /\.(jpg|jpeg|png|gif|webp|svg|bmp)(\?.*)?$/i.test(url) ||
@@ -524,20 +563,19 @@
 
     function formatTime(dateStr) {
         if (!dateStr) return '';
-        const d = new Date(dateStr);
-        return d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+        return new Date(dateStr).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
     }
 
     function formatFull(dateStr) {
         if (!dateStr) return '';
-        const d = new Date(dateStr);
-        return d.toLocaleString('ko-KR');
+        return new Date(dateStr).toLocaleString('ko-KR');
     }
 
     async function searchJob() {
         const imageId = document.getElementById('searchInput').value.trim();
         if (!imageId) return;
         if (searchSse) { searchSse.close(); searchSse = null; }
+        currentSearchImageId = imageId;
 
         try {
             const res = await fetch(`${API}/api/jobs/${imageId}`);
@@ -556,6 +594,14 @@
         } catch (e) {
             alert('검색 실패');
         }
+    }
+
+    async function retrySearchJob() {
+        if (!currentSearchImageId) return;
+        try {
+            await fetch(`${API}/api/jobs/${currentSearchImageId}/retry`, { method: 'POST' });
+            searchJob();
+        } catch (e) {}
     }
 
     function renderSearchResult(data) {
@@ -577,6 +623,10 @@
         document.getElementById('rResult').textContent = data.result || '';
         document.getElementById('rErrorRow').style.display = data.errorMessage ? 'flex' : 'none';
         document.getElementById('rError').textContent = data.errorMessage || '';
+
+        // TIMEOUT 또는 FAILED면 재시도 버튼 표시
+        const retryRow = document.getElementById('rRetryRow');
+        retryRow.style.display = (data.status === 'TIMEOUT' || data.status === 'FAILED') ? 'block' : 'none';
     }
 
     function copyText(text, btn) {

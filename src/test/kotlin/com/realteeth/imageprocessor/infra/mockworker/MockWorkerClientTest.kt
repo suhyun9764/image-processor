@@ -36,4 +36,33 @@ class MockWorkerClientTest {
         assertEquals("COMPLETED", response.status)
         assertNotNull(response.result)
     }
+
+    @Test
+    fun `getStatus FAILED 시 FAILED 반환`() = runBlocking {
+        // given
+        every { runBlocking { mockWorkerClient.getStatus(any()) } } returns
+                StatusResponse(jobId = "mock-job-123", status = "FAILED", result = null)
+
+        // when
+        val response = mockWorkerClient.getStatus("mock-job-123")
+
+        // then
+        assertEquals("FAILED", response.status)
+        assertNull(response.result)
+    }
+
+    @Test
+    fun `getStatus PROCESSING 시 PROCESSING 반환`() = runBlocking {
+        // given
+        every { runBlocking { mockWorkerClient.getStatus(any()) } } returns
+                StatusResponse(jobId = "mock-job-123", status = "PROCESSING", result = null)
+
+        // when
+        val response = mockWorkerClient.getStatus("mock-job-123")
+
+        // then
+        assertEquals("PROCESSING", response.status)
+        assertNull(response.result)
+    }
+
 }

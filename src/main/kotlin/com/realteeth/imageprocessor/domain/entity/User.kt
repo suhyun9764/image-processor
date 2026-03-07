@@ -9,7 +9,7 @@ import jakarta.persistence.Table
 import java.util.UUID
 
 @Entity
-@Table(name = "user")
+@Table(name = "users")
 class User (
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

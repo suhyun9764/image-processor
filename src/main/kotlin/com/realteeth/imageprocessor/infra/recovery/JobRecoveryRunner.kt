@@ -17,17 +17,23 @@ class JobRecoveryRunner(
 
     override fun run(args: ApplicationArguments) {
         val processingImages = imageRepository.findByStatus(JobStatus.PROCESSING)
+        val pendingImages = imageRepository.findByStatus(JobStatus.PENDING)
+        val timeoutImages = imageRepository.findByStatus(JobStatus.TIMEOUT)
 
-        if (processingImages.isEmpty()) return
+        if (processingImages.isEmpty() && pendingImages.isEmpty() && timeoutImages.isEmpty()) return
 
-        processingImages.forEach { image ->
+        timeoutImages.forEach { image ->
+            image.transitionTo(JobStatus.PENDING)
+            imageRepository.save(image)
+        }
+
+        (processingImages + pendingImages + timeoutImages).forEach { image ->
+            println("[Recovery] ${image.id} 복구")
             if (image.mockJobId != null) {
                 jobEventPublisher.publishJobPollingResumed(
                     JobPollingResumedEvent(image.id, image.mockJobId!!)
                 )
             } else {
-                image.status = JobStatus.PENDING
-                imageRepository.save(image)
                 jobEventPublisher.publishJobCreated(
                     JobCreatedEvent(image.id, image.imageUrl)
                 )

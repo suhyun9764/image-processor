@@ -9,6 +9,7 @@ import com.realteeth.imageprocessor.domain.enums.JobStatus
 import com.realteeth.imageprocessor.domain.event.JobCompletedEvent
 import com.realteeth.imageprocessor.domain.event.JobCreatedEvent
 import com.realteeth.imageprocessor.domain.event.JobEventPublisher
+import com.realteeth.imageprocessor.domain.event.JobPollingResumedEvent
 import com.realteeth.imageprocessor.domain.event.JobProcessStartedEvent
 import com.realteeth.imageprocessor.domain.repository.ImageRepository
 import com.realteeth.imageprocessor.domain.repository.RequestRepository
@@ -42,7 +43,7 @@ class JobService(
             )
         }
 
-        requestRepository.findByUserAndImage(user,image)
+        requestRepository.findByUserAndImage(user, image)
             ?: requestRepository.save(Request(user = user, image = image))
 
         when (image.status) {
@@ -51,6 +52,7 @@ class JobService(
                     JobCreatedEvent(imageId, image.imageUrl)
                 )
             }
+
             JobStatus.PROCESSING -> {
                 eventPublisher.publishJobProcessStartedEvent(
                     JobProcessStartedEvent(
@@ -59,6 +61,7 @@ class JobService(
                     )
                 )
             }
+
             else -> {}
         }
 
@@ -125,6 +128,7 @@ class JobService(
             )
         )
     }
+
     @Transactional
     fun failJob(imageId: String, errorMessage: String) {
         val image = findImage(imageId)
@@ -141,6 +145,18 @@ class JobService(
                 status = JobStatus.FAILED,
                 result = null
             )
+        )
+    }
+
+    @Transactional
+    fun timeoutJob(imageId: String) {
+        val image = findImage(imageId)
+        image.transitionTo(JobStatus.TIMEOUT)
+        imageRepository.save(image)
+
+        val usernames = requestRepository.findByImage(image).map { it.user.userName }
+        eventPublisher.publishJobCompleted(
+            JobCompletedEvent(imageId, JobStatus.TIMEOUT, usernames, null)
         )
     }
 
@@ -167,5 +183,48 @@ class JobService(
         updatedAt = updatedAt,
         completedAt = completedAt
     )
+
+    @Transactional
+    fun retryJob(imageId: String): JobResponse {
+        val image = findImage(imageId)
+
+        if (image.status != JobStatus.FAILED && image.status != JobStatus.TIMEOUT) {
+            throw IllegalStateException("FAILED이거나 TIMEOUT 상태인 작업만 재시도 가능합니다")
+        }
+
+        if(image.status == JobStatus.FAILED){
+            image.status = JobStatus.PENDING
+            image.errorMessage = null
+            image.completedAt = null
+            eventPublisher.publishJobCreated(JobCreatedEvent(imageId, image.imageUrl))
+        }
+
+        if (image.status == JobStatus.TIMEOUT) {
+            image.status = JobStatus.PENDING
+            eventPublisher.publishJobPollingResumed(JobPollingResumedEvent(imageId,image.mockJobId!!))
+        }
+        imageRepository.save(image)
+
+
+        return image.toResponse()
+    }
+
+    @Transactional
+    fun reExecution(imageId: String) {
+        val image = findImage(imageId)
+        if(image.status!= JobStatus.PROCESSING)
+            image.transitionTo(JobStatus.PROCESSING)
+
+        imageRepository.save(image)
+
+        val usernames = requestRepository.findByImage(image).map { it.user.userName }
+
+        eventPublisher.publishJobProcessStartedEvent(
+            JobProcessStartedEvent(
+                jobId = imageId,
+                usernames = usernames
+            )
+        )
+    }
 
 }

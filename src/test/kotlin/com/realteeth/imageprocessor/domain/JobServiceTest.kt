@@ -216,4 +216,176 @@ class JobServiceTest {
             jobService.getJobs("unknown", PageRequest.of(0, 10))
         }
     }
+
+    @Test
+    fun `timeoutJob 성공 시 TIMEOUT으로 전이`() {
+        // given
+        val processingImage = Image(
+            id = "abc123",
+            imageUrl = "https://example.com/image.jpg",
+            status = JobStatus.PROCESSING
+        )
+        every { imageRepository.findById("abc123") } returns Optional.of(processingImage)
+        every { imageRepository.save(any()) } returns processingImage
+
+        // when
+        jobService.timeoutJob("abc123")
+
+        // then
+        assertEquals(JobStatus.TIMEOUT, processingImage.status)
+    }
+
+    @Test
+    fun `retryJob FAILED 상태에서 PENDING으로 전이 후 이벤트 발행`() {
+        // given
+        val failedImage = Image(
+            id = "abc123",
+            imageUrl = "https://example.com/image.jpg",
+            status = JobStatus.FAILED
+        )
+        every { imageRepository.findById("abc123") } returns Optional.of(failedImage)
+        every { imageRepository.save(any()) } returns failedImage
+
+        // when
+        val result = jobService.retryJob("abc123")
+
+        // then
+        assertEquals(JobStatus.PENDING, result.status)
+        verify { jobEventPublisher.publishJobCreated(any<JobCreatedEvent>()) }
+    }
+
+    @Test
+    fun `retryJob TIMEOUT 상태에서 PENDING으로 전이 후 폴링 재개 이벤트 발행`() {
+        // given
+        val timeoutImage = Image(
+            id = "abc123",
+            imageUrl = "https://example.com/image.jpg",
+            status = JobStatus.TIMEOUT,
+            mockJobId = "mock-job-1"
+        )
+        every { imageRepository.findById("abc123") } returns Optional.of(timeoutImage)
+        every { imageRepository.save(any()) } returns timeoutImage
+
+        // when
+        val result = jobService.retryJob("abc123")
+
+        // then
+        assertEquals(JobStatus.PENDING, result.status)
+        verify { jobEventPublisher.publishJobPollingResumed(any()) }
+    }
+
+    @Test
+    fun `retryJob COMPLETED 상태에서 예외 발생`() {
+        // given
+        val completedImage = Image(
+            id = "abc123",
+            imageUrl = "https://example.com/image.jpg",
+            status = JobStatus.COMPLETED
+        )
+        every { imageRepository.findById("abc123") } returns Optional.of(completedImage)
+
+        // then
+        assertThrows<IllegalStateException> {
+            jobService.retryJob("abc123")
+        }
+    }
+
+    @Test
+    fun `PROCESSING 중인 이미지 요청 시 ProcessStarted 이벤트 발행`() {
+        // given
+        val processingImage = Image(
+            id = "abc123",
+            imageUrl = "https://example.com/image.jpg",
+            status = JobStatus.PROCESSING
+        )
+        every { userRepository.findByUserName("testUser") } returns testUser
+        every { imageRepository.findById(any()) } returns Optional.of(processingImage)
+        every { requestRepository.findByUserAndImage(any(), any()) } returns mockk()
+
+        // when
+        jobService.createJob(
+            CreateJobRequest(userName = "testUser", imageUrl = "https://example.com/image.jpg")
+        )
+
+        // then
+        verify { jobEventPublisher.publishJobProcessStartedEvent(any()) }
+    }
+
+    @Test
+    fun `getProcessingJobs 유저의 PROCESSING 중인 작업만 반환`() {
+        // given
+        val processingImage = Image(
+            id = "abc123",
+            imageUrl = "https://example.com/image.jpg",
+            status = JobStatus.PROCESSING
+        )
+        val completedImage = Image(
+            id = "def456",
+            imageUrl = "https://example.com/image2.jpg",
+            status = JobStatus.COMPLETED
+        )
+        val requests = listOf(
+            Request(user = testUser, image = processingImage),
+            Request(user = testUser, image = completedImage)
+        )
+        every { userRepository.findByUserName("testUser") } returns testUser
+        every { requestRepository.findByUser(testUser) } returns requests
+
+        // when
+        val result = jobService.getProcessingJobs("testUser")
+
+        // then
+        assertEquals(1, result.size)
+        assertEquals(JobStatus.PROCESSING, result[0].status)
+    }
+
+    @Test
+    fun `getProcessingJobs 존재하지 않는 유저면 빈 리스트 반환`() {
+        // given
+        every { userRepository.findByUserName("unknown") } returns null
+
+        // when
+        val result = jobService.getProcessingJobs("unknown")
+
+        // then
+        assertEquals(0, result.size)
+    }
+
+    @Test
+    fun `reExecution PROCESSING 아닌 상태에서 PROCESSING으로 전이 후 이벤트 발행`() {
+        // given
+        val pendingImage = Image(
+            id = "abc123",
+            imageUrl = "https://example.com/image.jpg",
+            status = JobStatus.PENDING
+        )
+        every { imageRepository.findById("abc123") } returns Optional.of(pendingImage)
+        every { imageRepository.save(any()) } returns pendingImage
+
+        // when
+        jobService.reExecution("abc123")
+
+        // then
+        assertEquals(JobStatus.PROCESSING, pendingImage.status)
+        verify { jobEventPublisher.publishJobProcessStartedEvent(any()) }
+    }
+
+    @Test
+    fun `reExecution 이미 PROCESSING 상태면 전이 없이 이벤트 발행`() {
+        // given
+        val processingImage = Image(
+            id = "abc123",
+            imageUrl = "https://example.com/image.jpg",
+            status = JobStatus.PROCESSING
+        )
+        every { imageRepository.findById("abc123") } returns Optional.of(processingImage)
+        every { imageRepository.save(any()) } returns processingImage
+
+        // when
+        jobService.reExecution("abc123")
+
+        // then
+        assertEquals(JobStatus.PROCESSING, processingImage.status)
+        verify { jobEventPublisher.publishJobProcessStartedEvent(any()) }
+    }
 }
