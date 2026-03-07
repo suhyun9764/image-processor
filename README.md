@@ -73,14 +73,14 @@ PENDING → PROCESSING → COMPLETED
 
 **허용되는 상태 전이**
 
-| 현재 상태 | 전이 가능 상태 |
-|-----------|----------------|
-| PENDING | PROCESSING |
+| 현재 상태 | 전이 가능 상태                                 |
+|-----------|------------------------------------------|
+| PENDING | PROCESSING, SERVER_ERROR                             |
 | PROCESSING | COMPLETED, FAILED, TIMEOUT, SERVER_ERROR |
-| FAILED | PENDING (재시도) |
-| TIMEOUT | PENDING (재시도) |
-| SERVER_ERROR | PENDING (재시도) |
-| COMPLETED | - (전이 불가) |
+| FAILED | PENDING (재시도)                            |
+| TIMEOUT | PENDING (재시도)                            |
+| SERVER_ERROR | PENDING (재시도)                            |
+| COMPLETED | - (전이 불가)                                |
 
 **설계 의도**: COMPLETED는 최종 상태로 전이를 허용하지 않습니다. FAILED, TIMEOUT, SERVER_ERROR는 원인에 따라 재시도 전략이 다릅니다.
 
