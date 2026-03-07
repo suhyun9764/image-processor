@@ -3,6 +3,7 @@ package com.realteeth.imageprocessor.api.controller
 import com.realteeth.imageprocessor.api.sse.SseEmitterRegistry
 import com.realteeth.imageprocessor.domain.service.JobService
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
@@ -34,8 +35,11 @@ class SseController(
         return emitter
     }
 
+    @Operation(summary = "SSE 구독 해제", description = "username 기준으로 SSE 연결을 종료합니다")
     @DeleteMapping("/subscribe/{username}")
-    fun unsubscribe(@PathVariable username: String) {
+    fun unsubscribe(
+        @Parameter(description = "유저명") @PathVariable username: String
+    ) {
         sseEmitterRegistry.unregister(username)
     }
 }
