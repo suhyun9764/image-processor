@@ -28,70 +28,36 @@ class JobService(
 ) {
     @Transactional
     fun createJob(createJobRequest: CreateJobRequest): JobResponse {
-        var userName = createJobRequest.userName
-        var imageUrl = createJobRequest.imageUrl
-        val user = userRepository.findByUserName(userName) ?: userRepository.save(User(userName = userName))
+        val user = findUser(createJobRequest.userName)
+        val imageId = sha256(createJobRequest.imageUrl)
+        val image = findOrCreateImage(imageId, createJobRequest.imageUrl)
 
-        val imageId = sha256(imageUrl)
+        saveRequestIfNotExists(user, image)
+        publishCreateJobEvent(image, imageId, createJobRequest.userName)
 
-        val image = imageRepository.findById(imageId).orElseGet {
-            imageRepository.save(
-                Image(
-                    id = imageId,
-                    imageUrl = createJobRequest.imageUrl
-                )
-            )
-        }
-
-        requestRepository.findByUserAndImage(user, image)
-            ?: requestRepository.save(Request(user = user, image = image))
-
-        when (image.status) {
-            JobStatus.PENDING -> {
-                eventPublisher.publishJobCreated(
-                    JobCreatedEvent(imageId, image.imageUrl)
-                )
-            }
-
-            JobStatus.PROCESSING -> {
-                eventPublisher.publishJobProcessStartedEvent(
-                    JobProcessStartedEvent(
-                        jobId = imageId,
-                        usernames = listOf(userName)
-                    )
-                )
-            }
-
-            else -> {}
-        }
-
-        return image.toResponse();
+        return image.toResponse()
     }
 
     @Transactional(readOnly = true)
-    fun getJob(imageId: String): JobResponse {
-        val image = findImage(imageId)
-        return image.toResponse()
-    }
+    fun getJob(imageId: String): JobResponse =
+        findImage(imageId).toResponse()
 
     @Transactional(readOnly = true)
     fun getJobs(username: String, pageable: Pageable): List<JobResponse> {
         val user = userRepository.findByUserName(username)
             ?: throw NoSuchElementException("User를 찾을 수 없습니다: $username")
-        return requestRepository.findByUser(user, pageable)
+        return imageRepository.findByUser(user, pageable)
             .content
-            .map { it.image.toResponse() }
+            .map { it.toResponse() }
     }
 
     @Transactional(readOnly = true)
     fun getProcessingJobs(username: String): List<JobResponse> {
-        val user = userRepository.findByUserName(username)
-            ?: return emptyList()
+        val user = userRepository.findByUserName(username) ?: return emptyList()
         return requestRepository.findByUser(user)
             .filter { it.image.status == JobStatus.PROCESSING }
             .map { it.image.toResponse() }
     }
-
 
     @Transactional
     fun startExecution(imageId: String, mockJobId: String) {
@@ -99,14 +65,8 @@ class JobService(
         image.transitionTo(JobStatus.PROCESSING)
         image.mockJobId = mockJobId
         imageRepository.save(image)
-
-        val usernames = requestRepository.findByImage(image).map { it.user.userName }
-
         eventPublisher.publishJobProcessStartedEvent(
-            JobProcessStartedEvent(
-                jobId = imageId,
-                usernames = usernames
-            )
+            JobProcessStartedEvent(jobId = imageId, usernames = findRequestUsernamesByImage(image))
         )
     }
 
@@ -116,16 +76,8 @@ class JobService(
         image.transitionTo(JobStatus.COMPLETED)
         image.result = result
         imageRepository.save(image)
-
-        val usernames = requestRepository.findByImage(image).map { it.user.userName }
-
         eventPublisher.publishJobCompleted(
-            JobCompletedEvent(
-                jobId = imageId,
-                usernames = usernames,
-                status = JobStatus.COMPLETED,
-                result = result
-            )
+            JobCompletedEvent(jobId = imageId, usernames = findRequestUsernamesByImage(image), status = JobStatus.COMPLETED, result = result)
         )
     }
 
@@ -135,16 +87,8 @@ class JobService(
         image.transitionTo(JobStatus.FAILED)
         image.errorMessage = errorMessage
         imageRepository.save(image)
-
-        val usernames = requestRepository.findByImage(image).map { it.user.userName }
-
         eventPublisher.publishJobCompleted(
-            JobCompletedEvent(
-                jobId = imageId,
-                usernames = usernames,
-                status = JobStatus.FAILED,
-                result = null
-            )
+            JobCompletedEvent(jobId = imageId, usernames = findRequestUsernamesByImage(image), status = JobStatus.FAILED, result = null)
         )
     }
 
@@ -153,25 +97,80 @@ class JobService(
         val image = findImage(imageId)
         image.transitionTo(JobStatus.TIMEOUT)
         imageRepository.save(image)
-
-        val usernames = requestRepository.findByImage(image).map { it.user.userName }
         eventPublisher.publishJobCompleted(
-            JobCompletedEvent(imageId, JobStatus.TIMEOUT, usernames, null)
+            JobCompletedEvent(imageId, JobStatus.TIMEOUT, findRequestUsernamesByImage(image), null)
         )
     }
 
-
-    private fun findImage(imageId: String): Image {
-        return imageRepository.findById(imageId)
-            .orElseThrow { NoSuchElementException("해당 작업을 찾을 수 없습니다") }
+    @Transactional
+    fun retryJob(imageId: String): JobResponse {
+        val image = findImage(imageId)
+        when (image.status) {
+            JobStatus.FAILED -> retryFailedJob(image, imageId)
+            JobStatus.TIMEOUT -> retryTimeoutJob(image, imageId)
+            else -> throw IllegalStateException("FAILED이거나 TIMEOUT 상태인 작업만 재시도 가능합니다")
+        }
+        imageRepository.save(image)
+        return image.toResponse()
     }
 
+    @Transactional
+    fun reExecution(imageId: String) {
+        val image = findImage(imageId)
+        if (image.status != JobStatus.PROCESSING) image.transitionTo(JobStatus.PROCESSING)
+        imageRepository.save(image)
+        eventPublisher.publishJobProcessStartedEvent(
+            JobProcessStartedEvent(jobId = imageId, usernames = findRequestUsernamesByImage(image))
+        )
+    }
+
+    private fun retryFailedJob(image: Image, imageId: String) {
+        image.status = JobStatus.PENDING
+        image.errorMessage = null
+        image.completedAt = null
+        eventPublisher.publishJobCreated(JobCreatedEvent(imageId, image.imageUrl))
+    }
+
+    private fun retryTimeoutJob(image: Image, imageId: String) {
+        val mockJobId = image.mockJobId!!
+        image.status = JobStatus.PENDING
+        eventPublisher.publishJobPollingResumed(JobPollingResumedEvent(imageId, mockJobId))
+    }
+
+    private fun findOrCreateImage(imageId: String, imageUrl: String): Image =
+        imageRepository.findById(imageId).orElseGet {
+            imageRepository.save(Image(id = imageId, imageUrl = imageUrl))
+        }
+
+    private fun saveRequestIfNotExists(user: User, image: Image) {
+        requestRepository.findByUserAndImage(user, image)
+            ?: requestRepository.save(Request(user = user, image = image))
+    }
+
+    private fun publishCreateJobEvent(image: Image, imageId: String, userName: String) {
+        when (image.status) {
+            JobStatus.PENDING -> eventPublisher.publishJobCreated(JobCreatedEvent(imageId, image.imageUrl))
+            JobStatus.PROCESSING -> eventPublisher.publishJobProcessStartedEvent(
+                JobProcessStartedEvent(jobId = imageId, usernames = listOf(userName))
+            )
+            else -> {}
+        }
+    }
+
+    private fun findUser(userName: String): User =
+        userRepository.findByUserName(userName) ?: userRepository.save(User(userName = userName))
+
+    private fun findImage(imageId: String): Image =
+        imageRepository.findById(imageId)
+            .orElseThrow { NoSuchElementException("해당 작업을 찾을 수 없습니다") }
+
+    private fun findRequestUsernamesByImage(image: Image): List<String> =
+        requestRepository.findByImageWithUser(image).map { it.user.userName }
 
     private fun sha256(input: String): String {
         val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
         return bytes.joinToString("") { "%02x".format(it) }
     }
-
 
     private fun Image.toResponse() = JobResponse(
         imageId = id,
@@ -183,48 +182,4 @@ class JobService(
         updatedAt = updatedAt,
         completedAt = completedAt
     )
-
-    @Transactional
-    fun retryJob(imageId: String): JobResponse {
-        val image = findImage(imageId)
-
-        if (image.status != JobStatus.FAILED && image.status != JobStatus.TIMEOUT) {
-            throw IllegalStateException("FAILED이거나 TIMEOUT 상태인 작업만 재시도 가능합니다")
-        }
-
-        if(image.status == JobStatus.FAILED){
-            image.status = JobStatus.PENDING
-            image.errorMessage = null
-            image.completedAt = null
-            eventPublisher.publishJobCreated(JobCreatedEvent(imageId, image.imageUrl))
-        }
-
-        if (image.status == JobStatus.TIMEOUT) {
-            image.status = JobStatus.PENDING
-            eventPublisher.publishJobPollingResumed(JobPollingResumedEvent(imageId,image.mockJobId!!))
-        }
-        imageRepository.save(image)
-
-
-        return image.toResponse()
-    }
-
-    @Transactional
-    fun reExecution(imageId: String) {
-        val image = findImage(imageId)
-        if(image.status!= JobStatus.PROCESSING)
-            image.transitionTo(JobStatus.PROCESSING)
-
-        imageRepository.save(image)
-
-        val usernames = requestRepository.findByImage(image).map { it.user.userName }
-
-        eventPublisher.publishJobProcessStartedEvent(
-            JobProcessStartedEvent(
-                jobId = imageId,
-                usernames = usernames
-            )
-        )
-    }
-
 }

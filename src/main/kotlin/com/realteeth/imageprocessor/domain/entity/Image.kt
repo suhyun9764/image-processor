@@ -2,10 +2,12 @@ package com.realteeth.imageprocessor.domain.entity
 
 import com.realteeth.imageprocessor.domain.enums.JobStatus
 import jakarta.persistence.*
+import org.hibernate.annotations.DynamicUpdate
 import java.time.LocalDateTime
 
 @Entity
 @Table(name = "image")
+@DynamicUpdate
 class Image(
     @Id
     @Column(name = "image_url_hash", length = 64)
