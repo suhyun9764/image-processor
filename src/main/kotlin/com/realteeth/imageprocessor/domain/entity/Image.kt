@@ -6,7 +6,7 @@ import org.hibernate.annotations.DynamicUpdate
 import java.time.LocalDateTime
 
 @Entity
-@Table(name = "image")
+@Table(name = "image", indexes = [Index(name = "idx_image_status", columnList = "status")])
 @DynamicUpdate
 class Image(
     @Id

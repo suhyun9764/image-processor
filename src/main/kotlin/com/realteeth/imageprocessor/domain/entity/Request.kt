@@ -4,7 +4,12 @@ import jakarta.persistence.*
 import java.time.LocalDateTime
 
 @Entity
-@Table(name = "requests", uniqueConstraints = [UniqueConstraint(columnNames = ["user_id", "image_id"])])
+@Table(
+    name = "requests", indexes = [
+        Index(name = "idx_request_user_id", columnList = "user_id"),
+        Index(name = "idx_request_image_id", columnList = "image_id")
+    ], uniqueConstraints = [UniqueConstraint(columnNames = ["user_id", "image_id"])]
+)
 class Request(
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
