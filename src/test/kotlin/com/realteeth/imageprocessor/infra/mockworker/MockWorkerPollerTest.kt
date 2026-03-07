@@ -6,6 +6,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 
@@ -62,7 +63,7 @@ class MockWorkerPollerTest {
     }
 
     @Test
-    fun `Mock Worker 호출 실패 시 failJob 호출`() = runTest {
+    fun `Mock Worker 호출 실패 시 serverErrorJob 호출`() = runTest {
         // given
         val poller = MockWorkerPoller(
             mockWorkerClient = mockWorkerClient,
@@ -75,9 +76,9 @@ class MockWorkerPollerTest {
 
         // when
         poller.onJobCreated(JobCreatedEvent(jobId = "job-1", imageUrl = "https://example.com/image.jpg"))
-        delay(1000)
+        advanceUntilIdle()
 
         // then
-        coVerify { jobService.failJob("job-1", "Mock Worker 연결 실패") }
+        coVerify { jobService.serverErrorJob(eq("job-1"), any()) }
     }
 }

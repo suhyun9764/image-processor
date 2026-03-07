@@ -20,7 +20,8 @@ class JobRecoveryRunner(
         private val RECOVERABLE_STATUSES = listOf(
             JobStatus.PROCESSING,
             JobStatus.PENDING,
-            JobStatus.TIMEOUT
+            JobStatus.TIMEOUT,
+            JobStatus.SERVER_ERROR
         )
     }
 
@@ -28,13 +29,13 @@ class JobRecoveryRunner(
         val images = imageRepository.findByStatusIn(RECOVERABLE_STATUSES)
         if (images.isEmpty()) return
 
-        resetTimeoutImages(images)
+        resetRetryableImages(images)
         images.forEach { recover(it) }
     }
 
-    private fun resetTimeoutImages(images: List<Image>) {
+    private fun resetRetryableImages(images: List<Image>) {
         images
-            .filter { it.status == JobStatus.TIMEOUT }
+            .filter { it.status == JobStatus.TIMEOUT || it.status == JobStatus.SERVER_ERROR }
             .forEach { image ->
                 image.transitionTo(JobStatus.PENDING)
                 imageRepository.save(image)

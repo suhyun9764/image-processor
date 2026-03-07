@@ -42,10 +42,8 @@ class MockWorkerPoller(
             poll(jobId, processResponse.jobId)
         }.onFailure { e ->
             when (e) {
-                is OptimisticLockingFailureException -> {
-                }
-
-                else -> jobService.failJob(jobId, e.message ?: "알 수 없는 오류")
+                is OptimisticLockingFailureException -> { /* 무시 */ }
+                else -> jobService.serverErrorJob(jobId, e.message ?: "서버 오류")
             }
         }
     }
@@ -56,10 +54,8 @@ class MockWorkerPoller(
             poll(imageId, mockJobId)
         }.onFailure { e ->
             when (e) {
-                is OptimisticLockingFailureException -> {
-                }
-
-                else -> jobService.failJob(imageId, e.message ?: "알 수 없는 오류")
+                is OptimisticLockingFailureException -> { /* 무시 */ }
+                else -> jobService.serverErrorJob(imageId, e.message ?: "서버 오류")
             }
         }
     }
@@ -74,8 +70,8 @@ class MockWorkerPoller(
             }
 
             val finished = runCatching { handlePollResponse(jobId, mockJobId) }
-                .onFailure {
-                    jobService.failJob(jobId, it.message ?: "폴링 중 오류 발생")
+                .onFailure { e ->
+                    jobService.serverErrorJob(jobId, e.message ?: "폴링 중 서버 오류")
                     return
                 }
                 .getOrDefault(false)
@@ -91,12 +87,10 @@ class MockWorkerPoller(
                 retryDbOperation { jobService.completeJob(jobId, statusResponse.result ?: "") }
                 true
             }
-
             "FAILED" -> {
                 retryDbOperation { jobService.failJob(jobId, "Mock Worker 처리 실패") }
                 true
             }
-
             else -> false
         }
     }

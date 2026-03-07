@@ -2,10 +2,7 @@ package com.realteeth.imageprocessor.domain
 
 import com.realteeth.imageprocessor.api.dto.request.CreateJobRequest
 import com.realteeth.imageprocessor.domain.enums.JobStatus
-import com.realteeth.imageprocessor.domain.event.JobCompletedEvent
-import com.realteeth.imageprocessor.domain.event.JobCreatedEvent
-import com.realteeth.imageprocessor.domain.event.JobProcessStartedEvent
-import com.realteeth.imageprocessor.domain.event.JobPollingResumedEvent
+import com.realteeth.imageprocessor.domain.event.*
 import com.realteeth.imageprocessor.domain.repository.ImageRepository
 import com.realteeth.imageprocessor.domain.repository.RequestRepository
 import com.realteeth.imageprocessor.domain.repository.UserRepository
@@ -28,11 +25,18 @@ import org.springframework.transaction.annotation.Transactional
 @Transactional
 class JobServiceIntegrationTest {
 
-    @Autowired lateinit var jobService: JobService
-    @Autowired lateinit var imageRepository: ImageRepository
-    @Autowired lateinit var userRepository: UserRepository
-    @Autowired lateinit var requestRepository: RequestRepository
-    @Autowired lateinit var eventCaptor: TestEventCaptor
+    @Autowired
+    lateinit var jobService: JobService
+    @Autowired
+    lateinit var imageRepository: ImageRepository
+    @Autowired
+    lateinit var userRepository: UserRepository
+    @Autowired
+    lateinit var requestRepository: RequestRepository
+    @Autowired
+    lateinit var eventCaptor: TestEventCaptor
+    @Autowired
+    lateinit var jobEventPublisher: JobEventPublisher
 
     @MockBean
     lateinit var mockWorkerClient: MockWorkerClient
@@ -69,13 +73,12 @@ class JobServiceIntegrationTest {
         jobService.createJob(request)
         eventCaptor.clear()
 
-        // when - 같은 URL로 다시 요청
         val result = jobService.createJob(request)
 
         // then
         assertEquals(JobStatus.PENDING, result.status)
-        assertEquals(1, imageRepository.findAll().size)  // Image는 하나만
-        assertEquals(1, eventCaptor.jobCreatedEvents.size)  // PENDING이면 이벤트 발행
+        assertEquals(1, imageRepository.findAll().size)
+        assertEquals(1, eventCaptor.jobCreatedEvents.size)
     }
 
     @Test
@@ -248,6 +251,46 @@ class JobServiceIntegrationTest {
         // then
         assertEquals(2, results.size)
     }
+
+    @Test
+    fun `serverErrorJob 시 SERVER_ERROR 전이 및 이벤트 발행`() {
+        // given
+        val result = jobService.createJob(
+            CreateJobRequest(userName = "testUser", imageUrl = "https://example.com/image.jpg")
+        )
+        jobService.startExecution(result.imageId, "mock-job-123")
+        eventCaptor.clear()
+
+        // when
+        jobService.serverErrorJob(result.imageId, "서버 내부 오류가 발생했습니다")
+
+        // then
+        val image = imageRepository.findById(result.imageId).get()
+        assertEquals(JobStatus.SERVER_ERROR, image.status)
+        assertEquals("서버 내부 오류가 발생했습니다", image.errorMessage)
+        assertEquals(1, eventCaptor.jobCompletedEvents.size)
+        assertEquals(JobStatus.SERVER_ERROR, eventCaptor.jobCompletedEvents[0].status)
+    }
+
+    @Test
+    fun `retryJob SERVER_ERROR 상태에서 PENDING 전이 및 JobCreatedEvent 발행`() {
+        // given
+        val result = jobService.createJob(
+            CreateJobRequest(userName = "testUser", imageUrl = "https://example.com/image.jpg")
+        )
+        jobService.startExecution(result.imageId, "mock-job-123")
+        jobService.serverErrorJob(result.imageId, "서버 내부 오류가 발생했습니다")
+        eventCaptor.clear()
+
+        // when
+        jobService.retryJob(result.imageId)
+
+        // then
+        val image = imageRepository.findById(result.imageId).get()
+        assertEquals(JobStatus.PENDING, image.status)
+        assertNull(image.errorMessage)
+        assertEquals(1, eventCaptor.jobCreatedEvents.size)
+    }
 }
 
 @Component
@@ -258,16 +301,24 @@ class TestEventCaptor {
     val jobPollingResumedEvents = mutableListOf<JobPollingResumedEvent>()
 
     @EventListener
-    fun onJobCreated(event: JobCreatedEvent) { jobCreatedEvents.add(event) }
+    fun onJobCreated(event: JobCreatedEvent) {
+        jobCreatedEvents.add(event)
+    }
 
     @EventListener
-    fun onJobCompleted(event: JobCompletedEvent) { jobCompletedEvents.add(event) }
+    fun onJobCompleted(event: JobCompletedEvent) {
+        jobCompletedEvents.add(event)
+    }
 
     @EventListener
-    fun onJobProcessStarted(event: JobProcessStartedEvent) { jobProcessStartedEvents.add(event) }
+    fun onJobProcessStarted(event: JobProcessStartedEvent) {
+        jobProcessStartedEvents.add(event)
+    }
 
     @EventListener
-    fun onJobPollingResumed(event: JobPollingResumedEvent) { jobPollingResumedEvents.add(event) }
+    fun onJobPollingResumed(event: JobPollingResumedEvent) {
+        jobPollingResumedEvents.add(event)
+    }
 
     fun clear() {
         jobCreatedEvents.clear()

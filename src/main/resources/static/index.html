@@ -139,7 +139,6 @@
         }
 
         .job-brief { flex: 1; overflow: hidden; }
-
         .job-id-text {
             font-size: 12px;
             font-family: monospace;
@@ -149,17 +148,17 @@
             text-overflow: ellipsis;
             margin-bottom: 4px;
         }
-
         .job-time { font-size: 11px; color: #aaa; }
 
         .job-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 
         .status-dot { width: 7px; height: 7px; border-radius: 50%; }
-        .PENDING .status-dot    { background: #bbb; }
-        .PROCESSING .status-dot { background: #2196f3; animation: blink 1.2s infinite; }
-        .COMPLETED .status-dot  { background: #4caf50; }
-        .FAILED .status-dot     { background: #f44336; }
-        .TIMEOUT .status-dot    { background: #ff9800; animation: blink 1.2s infinite; }
+        .PENDING .status-dot      { background: #bbb; }
+        .PROCESSING .status-dot   { background: #2196f3; animation: blink 1.2s infinite; }
+        .COMPLETED .status-dot    { background: #4caf50; }
+        .FAILED .status-dot       { background: #f44336; }
+        .TIMEOUT .status-dot      { background: #ff9800; animation: blink 1.2s infinite; }
+        .SERVER_ERROR .status-dot { background: #9c27b0; }
         @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
 
         .status-badge {
@@ -168,11 +167,12 @@
             padding: 2px 8px;
             border-radius: 4px;
         }
-        .PENDING .status-badge    { background: #f5f5f5; color: #888; }
-        .PROCESSING .status-badge { background: #e3f2fd; color: #1976d2; }
-        .COMPLETED .status-badge  { background: #e8f5e9; color: #388e3c; }
-        .FAILED .status-badge     { background: #ffebee; color: #c62828; }
-        .TIMEOUT .status-badge    { background: #fff3e0; color: #e65100; }
+        .PENDING .status-badge      { background: #f5f5f5; color: #888; }
+        .PROCESSING .status-badge   { background: #e3f2fd; color: #1976d2; }
+        .COMPLETED .status-badge    { background: #e8f5e9; color: #388e3c; }
+        .FAILED .status-badge       { background: #ffebee; color: #c62828; }
+        .TIMEOUT .status-badge      { background: #fff3e0; color: #e65100; }
+        .SERVER_ERROR .status-badge { background: #f3e5f5; color: #6a1b9a; }
 
         /* JOB DETAIL */
         .job-detail {
@@ -220,23 +220,24 @@
         .copy-btn:hover { background: #e0e0e0; color: #333; }
         .copy-btn.copied { background: #e8f5e9; color: #388e3c; border-color: #c8e6c9; }
 
-        /* TIMEOUT 안내 */
-        .timeout-banner {
+        /* 상태별 배너 */
+        .status-banner {
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 12px;
             padding: 10px 12px;
-            background: #fff3e0;
             border-radius: 6px;
             margin-bottom: 10px;
             font-size: 12px;
-            color: #e65100;
         }
 
+        .banner-timeout      { background: #fff3e0; color: #e65100; }
+        .banner-failed       { background: #ffebee; color: #c62828; }
+        .banner-server-error { background: #f3e5f5; color: #6a1b9a; }
+
         .retry-btn {
-            border: 1px solid #e65100;
-            background: #e65100;
+            border: none;
             color: #fff;
             border-radius: 4px;
             padding: 4px 12px;
@@ -245,7 +246,12 @@
             white-space: nowrap;
             flex-shrink: 0;
         }
-        .retry-btn:hover { background: #bf360c; border-color: #bf360c; }
+        .retry-btn-orange { background: #e65100; }
+        .retry-btn-orange:hover { background: #bf360c; }
+        .retry-btn-red    { background: #c62828; }
+        .retry-btn-red:hover { background: #b71c1c; }
+        .retry-btn-purple { background: #6a1b9a; }
+        .retry-btn-purple:hover { background: #4a148c; }
 
         .empty { text-align: center; color: #bbb; padding: 32px; font-size: 13px; }
 
@@ -360,7 +366,7 @@
                         <span class="result-value" id="rError" style="color:#c62828">—</span>
                     </div>
                     <div id="rRetryRow" style="display:none; margin-top:10px">
-                        <button class="retry-btn" onclick="retrySearchJob()">재시도</button>
+                        <button class="retry-btn retry-btn-red" onclick="retrySearchJob()">재시도</button>
                     </div>
                 </div>
             </div>
@@ -371,6 +377,8 @@
 
 <script>
     const API = 'http://localhost:8080';
+    const RETRYABLE_STATUSES = ['FAILED', 'TIMEOUT', 'SERVER_ERROR'];
+
     let username = '';
     let sse = null;
     let searchSse = null;
@@ -391,9 +399,7 @@
     }
 
     function disconnect() {
-        if (username) {
-            fetch(`${API}/api/sse/subscribe/${username}`, { method: 'DELETE' });
-        }
+        if (username) fetch(`${API}/api/sse/subscribe/${username}`, { method: 'DELETE' });
         if (sse) { sse.close(); sse = null; }
         if (searchSse) { searchSse.close(); searchSse = null; }
         username = ''; jobs = {}; openJobId = null;
@@ -409,14 +415,11 @@
     function connectSSE() {
         if (sse) sse.close();
         sse = new EventSource(`${API}/api/sse/subscribe/${username}`);
-
         sse.onopen = () => {
             document.getElementById('sseDot').className = 'sse-dot on';
             loadJobs();
         };
-        sse.onerror = () => {
-            document.getElementById('sseDot').className = 'sse-dot';
-        };
+        sse.onerror = () => document.getElementById('sseDot').className = 'sse-dot';
 
         sse.addEventListener('job-completed', e => {
             const data = JSON.parse(e.data);
@@ -467,6 +470,28 @@
         renderJobs();
     }
 
+    function getStatusBanner(j) {
+        if (j.status === 'TIMEOUT') {
+            return `<div class="status-banner banner-timeout">
+        ⏱ 처리 시간이 너무 오래 걸립니다
+        <button class="retry-btn retry-btn-orange" onclick="retryJob('${j.imageId}')">재시도</button>
+      </div>`;
+        }
+        if (j.status === 'FAILED') {
+            return `<div class="status-banner banner-failed">
+        ✗ Mock Worker 처리 실패
+        <button class="retry-btn retry-btn-red" onclick="retryJob('${j.imageId}')">재시도</button>
+      </div>`;
+        }
+        if (j.status === 'SERVER_ERROR') {
+            return `<div class="status-banner banner-server-error">
+        ⚠ 서버 내부 오류가 발생했습니다
+        <button class="retry-btn retry-btn-purple" onclick="retryJob('${j.imageId}')">재시도</button>
+      </div>`;
+        }
+        return '';
+    }
+
     function renderJobs() {
         const list = document.getElementById('jobList');
         const items = Object.values(jobs).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
@@ -479,8 +504,6 @@
         list.innerHTML = items.map(j => {
             const isOpen = openJobId === j.imageId;
             const shortId = j.imageId ? j.imageId.substring(0, 20) + '...' : '—';
-            const isTimeout = j.status === 'TIMEOUT';
-            const isFailed = j.status === 'FAILED';
 
             return `
         <div class="job-item ${j.status}" onclick="toggleDetail('${j.imageId}')">
@@ -499,22 +522,8 @@
             </div>
           </div>
           <div class="job-detail ${isOpen ? 'open' : ''}" onclick="event.stopPropagation()">
-            ${isImageUrl(j.imageUrl)
-                ? `<img class="detail-image" src="${j.imageUrl}" alt="" onerror="this.style.display='none'" />`
-                : ''
-            }
-            ${isTimeout ? `
-              <div class="timeout-banner">
-                ⏱ 처리 시간이 너무 오래 걸립니다
-                <button class="retry-btn" onclick="retryJob('${j.imageId}')">재시도</button>
-              </div>
-            ` : ''}
-            ${isFailed ? `
-              <div class="timeout-banner" style="background:#ffebee;color:#c62828">
-                ✗ 처리 실패
-                <button class="retry-btn" style="background:#c62828;border-color:#c62828" onclick="retryJob('${j.imageId}')">재시도</button>
-              </div>
-            ` : ''}
+            ${isImageUrl(j.imageUrl) ? `<img class="detail-image" src="${j.imageUrl}" alt="" onerror="this.style.display='none'" />` : ''}
+            ${getStatusBanner(j)}
             <div class="detail-row">
               <span class="detail-label">ID</span>
               <div style="display:flex;align-items:center;gap:6px;justify-content:flex-end">
@@ -530,16 +539,8 @@
               <span class="detail-label">요청 시각</span>
               <span class="detail-value">${formatFull(j.createdAt)}</span>
             </div>
-            ${j.result ? `
-            <div class="detail-row">
-              <span class="detail-label">결과</span>
-              <span class="detail-value" style="color:#388e3c">${j.result}</span>
-            </div>` : ''}
-            ${j.errorMessage ? `
-            <div class="detail-row">
-              <span class="detail-label">오류</span>
-              <span class="detail-value" style="color:#c62828">${j.errorMessage}</span>
-            </div>` : ''}
+            ${j.result ? `<div class="detail-row"><span class="detail-label">결과</span><span class="detail-value" style="color:#388e3c">${j.result}</span></div>` : ''}
+            ${j.errorMessage ? `<div class="detail-row"><span class="detail-label">오류</span><span class="detail-value" style="color:#c62828">${j.errorMessage}</span></div>` : ''}
           </div>
         </div>
       `;
@@ -624,9 +625,8 @@
         document.getElementById('rErrorRow').style.display = data.errorMessage ? 'flex' : 'none';
         document.getElementById('rError').textContent = data.errorMessage || '';
 
-        // TIMEOUT 또는 FAILED면 재시도 버튼 표시
         const retryRow = document.getElementById('rRetryRow');
-        retryRow.style.display = (data.status === 'TIMEOUT' || data.status === 'FAILED') ? 'block' : 'none';
+        retryRow.style.display = RETRYABLE_STATUSES.includes(data.status) ? 'block' : 'none';
     }
 
     function copyText(text, btn) {

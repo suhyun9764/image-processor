@@ -114,7 +114,8 @@ class JobService(
         when (image.status) {
             JobStatus.FAILED -> retryFailedJob(image, imageId)
             JobStatus.TIMEOUT -> retryTimeoutJob(image, imageId)
-            else -> throw IllegalStateException("FAILED이거나 TIMEOUT 상태인 작업만 재시도 가능합니다")
+            JobStatus.SERVER_ERROR -> retryServerErrorJob(image, imageId)
+            else -> throw IllegalStateException("FAILED, TIMEOUT 또는 SERVER_ERROR 상태인 작업만 재시도 가능합니다")
         }
         imageRepository.save(image)
         return image.toResponse()
@@ -129,6 +130,24 @@ class JobService(
             JobProcessStartedEvent(jobId = imageId, usernames = findRequestUsernamesByImage(image))
         )
     }
+
+    @Transactional
+    fun serverErrorJob(imageId: String, errorMessage: String) {
+        val image = findImage(imageId)
+        image.transitionTo(JobStatus.SERVER_ERROR)
+        image.errorMessage = errorMessage
+        imageRepository.save(image)
+
+        eventPublisher.publishJobCompleted(
+            JobCompletedEvent(
+                jobId = imageId,
+                usernames = findRequestUsernamesByImage(image),
+                status = JobStatus.SERVER_ERROR,
+                result = null
+            )
+        )
+    }
+
 
     private fun retryFailedJob(image: Image, imageId: String) {
         image.status = JobStatus.PENDING
@@ -166,6 +185,13 @@ class JobService(
         }
     }
 
+    private fun retryServerErrorJob(image: Image, imageId: String) {
+        image.transitionTo(JobStatus.PENDING)
+        image.errorMessage = null
+        image.mockJobId = null
+        eventPublisher.publishJobCreated(JobCreatedEvent(imageId, image.imageUrl))
+    }
+
     private fun findUser(userName: String): User =
         userRepository.findByUserName(userName) ?: userRepository.save(User(userName = userName))
 
@@ -186,7 +212,10 @@ class JobService(
         imageUrl = imageUrl,
         status = status,
         result = result,
-        errorMessage = errorMessage,
+        errorMessage = when (status) {
+            JobStatus.SERVER_ERROR -> "서버 내부 오류가 발생했습니다"
+            else -> errorMessage
+        },
         createdAt = createdAt,
         updatedAt = updatedAt,
         completedAt = completedAt

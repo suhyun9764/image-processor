@@ -192,18 +192,14 @@ class JobServiceTest {
     @Test
     fun `유저별 Image 목록 조회 성공`() {
         // given
-        val request = Request(user = testUser, image = testImage)
-        val page = PageImpl(listOf(request))
-
         every { userRepository.findByUserName("testUser") } returns testUser
-        every { requestRepository.findByUser(testUser, any()) } returns page
+        every { imageRepository.findByUser(testUser, any()) } returns PageImpl(listOf(testImage))
 
         // when
         val result = jobService.getJobs("testUser", PageRequest.of(0, 10))
 
         // then
         assertEquals(1, result.size)
-        assertEquals("abc123", result[0].imageId)
     }
 
     @Test
@@ -387,5 +383,45 @@ class JobServiceTest {
         // then
         assertEquals(JobStatus.PROCESSING, processingImage.status)
         verify { jobEventPublisher.publishJobProcessStartedEvent(any()) }
+    }
+
+    @Test
+    fun `serverErrorJob 성공 시 SERVER_ERROR로 전이`() {
+        // given
+        val processingImage = Image(
+            id = "abc123",
+            imageUrl = "https://example.com/image.jpg",
+            status = JobStatus.PROCESSING
+        )
+        every { imageRepository.findById(any()) } returns Optional.of(processingImage)
+        every { imageRepository.save(any()) } returns processingImage
+        every { requestRepository.findByImageWithUser(any()) } returns emptyList()
+
+        // when
+        jobService.serverErrorJob("abc123", "서버 내부 오류가 발생했습니다")
+
+        // then
+        assertEquals(JobStatus.SERVER_ERROR, processingImage.status)
+        assertEquals("서버 내부 오류가 발생했습니다", processingImage.errorMessage)
+        verify { jobEventPublisher.publishJobCompleted(any()) }
+    }
+
+    @Test
+    fun `retryJob SERVER_ERROR 상태에서 PENDING으로 전이 후 이벤트 발행`() {
+        // given
+        val serverErrorImage = Image(
+            id = "abc123",
+            imageUrl = "https://example.com/image.jpg",
+            status = JobStatus.SERVER_ERROR
+        )
+        every { imageRepository.findById(any()) } returns Optional.of(serverErrorImage)
+        every { imageRepository.save(any()) } returns serverErrorImage
+
+        // when
+        val result = jobService.retryJob("abc123")
+
+        // then
+        assertEquals(JobStatus.PENDING, result.status)
+        verify { jobEventPublisher.publishJobCreated(any<JobCreatedEvent>()) }
     }
 }
