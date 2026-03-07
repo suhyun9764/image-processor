@@ -422,20 +422,11 @@
         sse.onerror = () => document.getElementById('sseDot').className = 'sse-dot';
 
         sse.addEventListener('job-completed', e => {
-            const data = JSON.parse(e.data);
-            if (jobs[data.imageId]) {
-                jobs[data.imageId].status = data.status;
-                jobs[data.imageId].result = data.result;
-                renderJobs();
-            }
+            loadJobs();
         });
 
         sse.addEventListener('job-process-started', e => {
-            const data = JSON.parse(e.data);
-            if (jobs[data.imageId]) {
-                jobs[data.imageId].status = data.status;
-                renderJobs();
-            }
+            loadJobs();
         });
     }
 

@@ -150,7 +150,7 @@ class JobService(
 
 
     private fun retryFailedJob(image: Image, imageId: String) {
-        image.status = JobStatus.PENDING
+        image.transitionTo(JobStatus.PENDING)
         image.errorMessage = null
         image.completedAt = null
         eventPublisher.publishJobCreated(JobCreatedEvent(imageId, image.imageUrl))
@@ -158,7 +158,7 @@ class JobService(
 
     private fun retryTimeoutJob(image: Image, imageId: String) {
         val mockJobId = image.mockJobId!!
-        image.status = JobStatus.PENDING
+        image.transitionTo(JobStatus.PENDING)
         eventPublisher.publishJobPollingResumed(JobPollingResumedEvent(imageId, mockJobId))
     }
 

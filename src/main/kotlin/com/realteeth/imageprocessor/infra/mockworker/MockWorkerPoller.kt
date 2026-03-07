@@ -51,11 +51,14 @@ class MockWorkerPoller(
     private suspend fun reProcess(imageId: String, mockJobId: String) {
         runCatching {
             jobService.reExecution(imageId)
+            println("[reProcess] reExecution 완료: $imageId")
             poll(imageId, mockJobId)
         }.onFailure { e ->
+            println("[reProcess] 실패: ${e.message}")
             when (e) {
                 is OptimisticLockingFailureException -> { /* 무시 */ }
                 else -> jobService.serverErrorJob(imageId, e.message ?: "서버 오류")
+
             }
         }
     }
@@ -63,7 +66,7 @@ class MockWorkerPoller(
     private suspend fun poll(jobId: String, mockJobId: String) {
         repeat(maxAttempts) { attempt ->
             delay(pollDelayMs)
-
+            println("[polling] 시작 : $jobId")
             if (attempt == maxAttempts - 1) {
                 jobService.timeoutJob(jobId)
                 return

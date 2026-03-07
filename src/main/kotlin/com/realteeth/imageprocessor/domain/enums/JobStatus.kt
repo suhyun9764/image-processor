@@ -13,7 +13,7 @@ enum class JobStatus {
             PENDING -> next == PROCESSING
             PROCESSING -> next == COMPLETED || next == FAILED || next == TIMEOUT || next == SERVER_ERROR
             COMPLETED -> false
-            FAILED -> next == PROCESSING
+            FAILED -> next == PENDING
             SERVER_ERROR -> next == PENDING
             TIMEOUT -> next == PROCESSING || next == PENDING
         }
